@@ -244,7 +244,7 @@ function peakWasQueried(item) {
 function partialCoverageLabel(item) {
   const sources = item.verified_sources ?? [];
   if (sources.length !== 1) return null;
-  return `${sources[0].toUpperCase()} seul`;
+  return `${sources[0].toUpperCase()} only`;
 }
 
 function formatRadec(ra, dec) {
