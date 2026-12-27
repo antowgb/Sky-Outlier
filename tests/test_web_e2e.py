@@ -146,6 +146,9 @@ def test_observatory_loads_bundle_and_never_labels_unverified_as_uncatalogued(
     assert page.locator("#directory-grid > *").count() == 4
     page.locator("#search-input").fill("alpha")
     assert page.locator("#directory-grid > *").count() == 1
+    assert page.locator("#directory-grid .coverage-badge").inner_text() == "NED seul"
+    page.locator("#search-input").fill("beta")
+    assert page.locator("#directory-grid .coverage-badge").count() == 0
     assert errors == []
     page.close()
 

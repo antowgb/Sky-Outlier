@@ -4,76 +4,76 @@
   {
    "prototypes_per_artifact": 3,
    "match_dilation": 0,
-   "artifact_reduction": 0.022507668576427196,
-   "artifact_flagged": 1.0,
+   "artifact_reduction": 0.0004806392986416595,
+   "artifact_flagged": 0.1111111111111111,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 3,
    "match_dilation": 1,
-   "artifact_reduction": 0.0971670577485774,
-   "artifact_flagged": 1.0,
+   "artifact_reduction": 0.0004806392986416595,
+   "artifact_flagged": 0.1111111111111111,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 3,
    "match_dilation": 2,
-   "artifact_reduction": 0.1865964268068807,
-   "artifact_flagged": 1.0,
+   "artifact_reduction": 0.0016675429401864135,
+   "artifact_flagged": 0.1111111111111111,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 3,
    "match_dilation": 3,
-   "artifact_reduction": 0.2971161948406828,
-   "artifact_flagged": 1.0,
+   "artifact_reduction": 0.0016675429401864135,
+   "artifact_flagged": 0.1111111111111111,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 3,
    "match_dilation": 4,
-   "artifact_reduction": 0.3777234049980741,
-   "artifact_flagged": 1.0,
+   "artifact_reduction": 0.0016675429401864135,
+   "artifact_flagged": 0.1111111111111111,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 16,
    "match_dilation": 0,
-   "artifact_reduction": 0.013786880712976296,
-   "artifact_flagged": 0.7272727272727273,
+   "artifact_reduction": 0.0,
+   "artifact_flagged": 0.4444444444444444,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 16,
    "match_dilation": 1,
-   "artifact_reduction": 0.05381932455826315,
-   "artifact_flagged": 0.7272727272727273,
+   "artifact_reduction": 0.0019195410308553676,
+   "artifact_flagged": 0.4444444444444444,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 16,
    "match_dilation": 2,
-   "artifact_reduction": 0.10828954589603862,
-   "artifact_flagged": 0.7272727272727273,
+   "artifact_reduction": 0.0033506098330304515,
+   "artifact_flagged": 0.4444444444444444,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 16,
    "match_dilation": 3,
-   "artifact_reduction": 0.15208778025663558,
-   "artifact_flagged": 0.7272727272727273,
+   "artifact_reduction": 0.015047032407683618,
+   "artifact_flagged": 0.4444444444444444,
    "normal_reduction": 0.0
   },
   {
    "prototypes_per_artifact": 16,
    "match_dilation": 4,
-   "artifact_reduction": 0.2150393974718315,
-   "artifact_flagged": 0.7272727272727273,
+   "artifact_reduction": 0.0295596765978388,
+   "artifact_flagged": 0.4444444444444444,
    "normal_reduction": 0.0
   }
  ],
  "selected": {
-  "prototypes_per_artifact": 3,
+  "prototypes_per_artifact": 16,
   "match_dilation": 4
  }
 }

@@ -3,6 +3,9 @@
     python -m eval.benchmark --mode real-dr10            # downloads cutouts on first run
     python -m eval.real_dr10.run --refresh-embeddings    # force re-embedding
 
+By default it follows ``sky-outlier run``: same image scale, masked cutouts left out before
+scoring, same scoring and label functions. ``--pixscale 0.5`` reruns it on the wider cutouts.
+
 Results are REAL-DATA results on a small curated control set; they are never mixed with the
 synthetic benchmark. See eval/real_dr10/README.md for provenance, label policy and limits.
 """
@@ -30,21 +33,18 @@ from eval.benchmark import (
 )
 from eval.real_dr10.targets import Target, TargetSet, load_targets
 from sky_outlier.cache import EmbeddingCache, EmbeddingCacheKey
-from sky_outlier.engine import EngineConfig, extract_records_with_cache
-from sky_outlier.feedback import (
-    FeedbackEntry,
-    MemoryBankConfig,
-    build_artifact_bank,
-    calibrate_type_thresholds,
-    load_artifact_bank,
-    rescore_with_feedback,
-)
-from sky_outlier.index import PatchIndexConfig, update_index_and_score
+from sky_outlier.cli import apply_feedback
+from sky_outlier.engine import EngineConfig, extract_records_with_cache, score_patch_embeddings
+from sky_outlier.feedback import FeedbackEntry
 from sky_outlier.ingest import CutoutSpec, IngestConfig, ingest_catalog
 
 DATA_DIR = Path("data/real_dr10")
-RESULTS_PATH = Path(__file__).with_name("results.json")
-MAX_MASKED_FRACTION = 0.15
+RUN_PIXSCALE = CutoutSpec.model_fields["pixscale_arcsec"].default
+DATA_DIRS = {RUN_PIXSCALE: Path("data/real_dr10_fine"), 0.5: DATA_DIR}
+RESULTS_PATHS = {
+    RUN_PIXSCALE: Path(__file__).with_name("results.json"),
+    0.5: Path(__file__).with_name("results_0p5.json"),
+}
 BOOTSTRAP_RESAMPLES = 1000
 
 
@@ -104,14 +104,14 @@ def view_metrics(
     )
 
 
-def _specs(ts: TargetSet) -> list[CutoutSpec]:
+def _specs(ts: TargetSet, pixscale: float) -> list[CutoutSpec]:
     return [
         CutoutSpec(
             object_id=t.object_id,
             ra_deg=t.ra_deg,
             dec_deg=t.dec_deg,
             survey=ts.survey,
-            pixscale_arcsec=ts.pixscale_arcsec,
+            pixscale_arcsec=pixscale,
             size_px=ts.size_px,
         )
         for t in ts.targets
@@ -131,7 +131,7 @@ def _feedback(pool: list[Target]) -> list[FeedbackEntry]:
     ]
 
 
-def run(refresh_embeddings: bool = False) -> dict[str, Any]:
+def run(pixscale: float = RUN_PIXSCALE, refresh_embeddings: bool = False) -> dict[str, Any]:
     """Execute the full real-data benchmark and return the JSON-serializable report."""
     ts = load_targets()
     by_id = {t.object_id: t for t in ts.targets}
@@ -139,15 +139,17 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
     holdout = [t for t in ts.targets if t.role == "eval_holdout"]
     assert not ({t.object_id for t in pool} & {t.object_id for t in holdout})
 
+    data_dir = DATA_DIRS[pixscale]
     summary = ingest_catalog(
-        _specs(ts), IngestConfig(cache_dir=DATA_DIR / "cache", rate_limit_seconds=0.2)
+        _specs(ts, pixscale),
+        IngestConfig(cache_dir=data_dir / "cache", rate_limit_seconds=0.2, max_batch_size=500),
     )
     if summary.failures:
         raise RuntimeError(f"Benchmark needs every target; ingestion failed: {summary.failures}")
     records = [r for r in summary.records if r.object_id in by_id]
     cfg = EngineConfig()
     cache = EmbeddingCache(
-        DATA_DIR / "embeddings",
+        data_dir / "embeddings",
         EmbeddingCacheKey(
             backbone_name=cfg.backbone_name,
             image_size_px=cfg.image_size_px,
@@ -155,14 +157,15 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
         ),
     )
     if refresh_embeddings:
-        for path in (DATA_DIR / "embeddings").rglob("*.npz"):
+        for path in (data_dir / "embeddings").rglob("*.npz"):
             path.unlink()
 
     t0 = time.perf_counter()
-    report = extract_records_with_cache(records, cfg, cache=cache, max_masked_fraction=None)
+    report = extract_records_with_cache(records, cfg, cache=cache)
     extract_sec = time.perf_counter() - t0
     bundle = report.bundle
     assert bundle is not None
+    scored = set(bundle.object_ids)
 
     # Per-cutout DINOv2 latency, measured on a fresh batch-of-1 pass over a sample (CPU).
     from sky_outlier.engine import DINOv2PatchExtractor
@@ -178,54 +181,25 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
         extractor.extract([Path(rec.cache_path)], [rec.object_id], cfg)
         lat_ms.append((time.perf_counter() - t1) * 1000.0)
 
-    index_dir = DATA_DIR / "index"
-    if index_dir.exists():
-        for child in index_dir.iterdir():
-            child.unlink()
     t2 = time.perf_counter()
-    patch_results, _added = update_index_and_score(
-        index_dir, bundle, cfg, index_config=PatchIndexConfig(), save=True
-    )
+    patch_results = score_patch_embeddings(bundle, cfg)
     score_sec = time.perf_counter() - t2
     patch_scores = {r.object_id: r.image_score for r in patch_results}
     cls_scores = score_cls_baseline(bundle, cfg)
 
-    entries = _feedback(pool)
-    bank_dir = DATA_DIR / "banks"
-    bank_dir.mkdir(parents=True, exist_ok=True)
-    row_of = {oid: i for i, oid in enumerate(bundle.object_ids)}
-    pool_normal_rows = [row_of[t.object_id] for t in pool if not t.is_artifact]
+    # Labels go through the same function as `run --feedback`; labels on masked cutouts are
+    # ignored there too.
+    entries = [e for e in _feedback(pool) if e.object_id in scored]
+    variants = {
+        "patch_top1_hitl_artifacts_only": [e for e in entries if e.label == "artifact"],
+        "patch_top1_hitl_calibrated": entries,
+    }
     hitl: dict[str, dict[str, float]] = {}
-    calibrated: dict[str, float] = {}
     flagged: dict[str, dict[str, bool]] = {}
-    sel_path = Path(__file__).with_name("hitl_selection.json")
-    selected = json.loads(sel_path.read_text())["selected"] if sel_path.exists() else None
-    names = ["patch_top1_hitl", "patch_top1_hitl_calibrated"]
-    if selected is not None:
-        names.append("patch_top1_hitl_calibrated_dilated")
-    for name in names:
-        extra = (
-            {
-                "prototypes_per_artifact": selected["prototypes_per_artifact"],
-                "match_dilation": selected["match_dilation"],
-            }
-            if name.endswith("dilated") and selected is not None
-            else {}
-        )
-        bank_cfg = MemoryBankConfig(artifact_type_thresholds=calibrated, **extra)  # type: ignore[arg-type]
-        bank_path = bank_dir / f"{name}.npz"
-        build_artifact_bank(
-            entries, bank_cfg, bundle=bundle, results=patch_results, output_path=bank_path
-        )
-        if name == "patch_top1_hitl" and not calibrated:
-            # Thresholds come ONLY from labelled-normal feedback_pool patches (no holdout use).
-            calibrated = {
-                str(kind): value
-                for kind, value in calibrate_type_thresholds(
-                    load_artifact_bank(bank_path), bundle.patch_embeddings[pool_normal_rows]
-                ).items()
-            }
-        rescored = rescore_with_feedback(patch_results, bank_path, bank_cfg, bundle=bundle)
+    bank_dir = data_dir / "banks"
+    bank_dir.mkdir(parents=True, exist_ok=True)
+    for name, labelled in variants.items():
+        rescored = apply_feedback(labelled, patch_results, bundle, bank_dir / f"{name}.npz")
         hitl[name] = {s.object_id: s.adjusted_score for s in rescored}
         flagged[name] = {s.object_id: s.artifact_match for s in rescored}
 
@@ -235,16 +209,13 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
         **hitl,
     }
     labels = {t.object_id: int(t.is_anomaly) for t in ts.targets}
-    masked = {r.object_id: r.masked_fraction for r in records}
-    hold_ids = [t.object_id for t in holdout]
+    hold_ids = [t.object_id for t in holdout if t.object_id in scored]
     no_art = [i for i in hold_ids if not by_id[i].is_artifact]
-    pipeline_ids = [i for i in hold_ids if masked[i] <= MAX_MASKED_FRACTION]
 
     views: dict[str, list[ViewMetrics]] = {}
     for view, ids in (
         ("anomalies_vs_normals_no_artifacts", no_art),
         ("anomalies_vs_all_artifacts_as_negatives", hold_ids),
-        ("pipeline_with_masked_prefilter", pipeline_ids),
     ):
         views[view] = [view_metrics(m, ids, labels, sc, seed=2026) for m, sc in methods.items()]
     by_group: dict[str, dict[str, MetricCI]] = {}
@@ -276,7 +247,7 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
         "kind": "REAL_DATA",
         "dataset_name": ts.dataset_name,
         "survey": ts.survey,
-        "pixscale_arcsec": ts.pixscale_arcsec,
+        "pixscale_arcsec": pixscale,
         "target_set_generated_at": ts.generated_at,
         "n_total": len(ts.targets),
         "n_feedback_pool": len(pool),
@@ -285,15 +256,13 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
         "holdout_group_counts": {
             g: sum(1 for t in holdout if t.group == g) for g in sorted(counts)
         },
-        "masked_over_threshold_in_holdout": len(hold_ids) - len(pipeline_ids),
+        "masked_cutouts_left_out": sorted(set(by_id) - scored),
         "views": {k: [asdict(v) for v in vs] for k, vs in views.items()},
         "auroc_by_anomaly_group": {
             g: {m: asdict(ci) for m, ci in d.items()} for g, d in by_group.items()
         },
-        "calibrated_type_thresholds_from_pool_normals": calibrated,
-        "n_feedback_pool_normals": len(pool_normal_rows),
+        "n_feedback_pool_normals": sum(e.label == "normal" for e in entries),
         "hitl_flag_rates": hitl_flag_rates,
-        "hitl_pool_only_selection": selected,
         "performance": {
             "dinov2_batch_extract_seconds_total": extract_sec,
             "dinov2_cache_hits": report.cache_hits,
@@ -301,8 +270,8 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
             "dinov2_single_cutout_ms_p50": float(np.percentile(lat_ms, 50)),
             "dinov2_single_cutout_ms_p95": float(np.percentile(lat_ms, 95)),
             "dinov2_latency_samples": len(lat_ms),
-            "index_add_and_score_seconds": score_sec,
-            "index_scoring_ms_per_cutout_amortized": score_sec / len(records) * 1000.0,
+            "scoring_seconds": score_sec,
+            "scoring_ms_per_cutout_amortized": score_sec / len(scored) * 1000.0,
             "patches_indexed": int(
                 bundle.patch_embeddings.shape[0] * bundle.patch_embeddings.shape[1]
             ),
@@ -322,9 +291,11 @@ def main(argv: list[str] | None = None) -> None:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description="Real DR10 control benchmark.")
     parser.add_argument("--refresh-embeddings", action="store_true")
-    parser.add_argument("--output", type=Path, default=RESULTS_PATH)
+    parser.add_argument("--pixscale", type=float, choices=tuple(DATA_DIRS), default=RUN_PIXSCALE)
+    parser.add_argument("--output", type=Path, default=None)
     args, _ = parser.parse_known_args(argv)
-    result = run(refresh_embeddings=args.refresh_embeddings)
+    result = run(args.pixscale, refresh_embeddings=args.refresh_embeddings)
+    args.output = args.output or RESULTS_PATHS[args.pixscale]
     tmp = args.output.with_name(f".{args.output.name}.tmp.{os.getpid()}")
     tmp.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     os.replace(tmp, args.output)
@@ -349,7 +320,6 @@ if __name__ == "__main__":
 
 def run_scores() -> dict[str, float]:
     """Raw patch top-1% scores of every target (uses the cached embeddings, no network)."""
-    from sky_outlier.engine import score_patch_embeddings
     from sky_outlier.ingest import load_manifest
 
     manifest = load_manifest(DATA_DIR / "cache" / "manifest.json")

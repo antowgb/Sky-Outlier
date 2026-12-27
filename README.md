@@ -12,7 +12,7 @@ Current version: 1.1.0. Tests run offline. Downloading cutouts and querying SIMB
 
 ## What it does
 
-Global image embeddings dilute anomalies that fill less than 5% of a cutout. The engine keeps the 256 patch tokens of each cutout (`dinov2_vits14`, 224 px), indexes them with `faiss-cpu`, and scores each image by the mean of its top 1% most isolated patches against patches from other images. A small human-in-the-loop (HITL) memory bank stores a few labelled artifacts (diffraction spikes, masked borders) which lowers the score of look-alikes and marks them for abstention. It needs labelled artifacts and a few normals (the figures below use 47 cutouts), and no training.
+Global image embeddings dilute anomalies that fill less than 5% of a cutout. The engine keeps the 256 patch tokens of each cutout (`dinov2_vits14`, 224 px), indexes them with `faiss-cpu`, and scores each image by the mean of its top 1% most isolated patches against patches from other images. A small human-in-the-loop (HITL) memory bank stores a few labelled artifacts (diffraction spikes, masked borders) which lowers the score of look-alikes and marks them for abstention. It needs labelled artifacts and a few normals (the figures below use 43 cutouts), and no training.
 
 Related work, for context: Astronomaly uses handcrafted features with an isolation forest, AnomalyMatch trains a model at scale on Euclid data, and AnomalyDINO applies the same patch k-NN idea to industrial inspection. sky-outlier adapts the AnomalyDINO approach to astronomical cutouts (asinh stretch, masked pixels) and adds catalogue verification.
 
@@ -57,37 +57,36 @@ Two limits of this step:
 
 ## Results on real DR10 data
 
-**Read this first: the benchmark and `sky-outlier run` do not use the same image scale.** The benchmark cutouts are 0.5 arcsec per pixel (112 arcsec fields), while `run` downloads 0.262 arcsec per pixel (59 arcsec fields). On the same holdout without artifacts, patch top-1% scoring gives:
+The benchmark uses the same image scale as `sky-outlier run` (0.262 arcsec per pixel, 59 arcsec fields), leaves cutouts more than 15% masked out of the ranking as `run` does, and calls the same scoring and label functions.
 
-| Measure | 0.5 arcsec/px (benchmark) | 0.262 arcsec/px (scale of `run`) |
-| :--- | ---: | ---: |
-| AUROC, lenses and mergers | 0.592 | 0.568 |
-| Precision@20 (chance: 0.37) | 0.65 | 0.50 |
-| AUROC, mergers only | 0.875 | 0.884 |
-| AUROC, lenses only | 0.391 | 0.344 |
-
-The `[CLS]` baseline and the HITL step were not measured at 0.262, and `run` ranks your cutouts against each other, not against this holdout. Everything below is at 0.5 arcsec per pixel.
-
-The control set is in `eval/real_dr10/`: 240 DR10 cutouts (112 arcsec fields, DECam only). The holdout has 193 cutouts: 34 catalogued strong lenses and 24 interacting or merging systems (the 58 positives), 100 normal galaxies and random fields, and 35 real artifacts (bright-star halos and spikes, plus 7 footprint-edge cutouts). Anomalies never enter the feedback pool. Labels come from NED names and types and were not checked by eye. Details are in [`eval/real_dr10/README.md`](./eval/real_dr10/README.md).
+The control set is in `eval/real_dr10/`: 240 DR10 cutouts (DECam only). The holdout has 193 cutouts: 34 catalogued strong lenses and 24 interacting or merging systems (the 58 positives), 100 normal galaxies and random fields, and 35 real artifacts (bright-star halos and spikes, plus 7 footprint-edge cutouts). The 7 edge cutouts and one off-centre star are too masked to score, which leaves 27 artifacts. Anomalies never enter the feedback pool. Labels come from NED names and types and were not checked by eye. Details are in [`eval/real_dr10/README.md`](./eval/real_dr10/README.md).
 
 AUROC with a 95% bootstrap interval, positives (lenses and mergers) against the rest of the holdout:
 
-| Method | No artifacts (n=158) | Artifacts as negatives (n=193) | PR-AUC, P@20 (no artifacts) |
+| Method | No artifacts (n=158) | Artifacts as negatives (n=185) | PR-AUC, P@20 (no artifacts) |
 | :--- | :--- | :--- | :--- |
-| Global `[CLS]` baseline | 0.525 [0.43, 0.63] | 0.462 [0.38, 0.56] | 0.404, 0.40 |
-| Patch top-1% | 0.592 [0.50, 0.69] | 0.528 [0.45, 0.62] | 0.516, 0.65 |
-| Patch top-1% + HITL, calibrated, dilation 4 | 0.591 [0.50, 0.69] | 0.604 [0.52, 0.69] | 0.508, 0.65 |
+| Global `[CLS]` baseline | 0.525 [0.44, 0.62] | 0.475 [0.38, 0.57] | 0.428, 0.50 |
+| Patch top-1% (`run`) | 0.568 [0.48, 0.66] | 0.493 [0.40, 0.58] | 0.471, 0.50 |
+| Patch top-1% + labels (`run --feedback`) | 0.568 [0.48, 0.66] | 0.493 [0.40, 0.58] | 0.471, 0.50 |
 
-The gain of patch scoring over `[CLS]` (0.592 against 0.525) is not established: the intervals overlap widely. By class, without artifacts: mergers 0.875 (patch) against 0.844 (`[CLS]`), so the global embedding already does almost as well there, and part of both results is a size and brightness effect, since mergers are large nearby systems. Lenses are at 0.391 against 0.300, both below chance.
+**At this scale, neither gain holds.** Patch scoring is not measurably better than the `[CLS]` baseline (0.568 against 0.525, intervals overlapping widely), and precision in the top 20 is 0.50 for both, for a chance level of 0.37. Labelling the pool (43 usable cutouts) flags 11% of holdout artifacts and no non-artifact, and does not change the ranking metrics. By class, without artifacts: mergers 0.884 (patch) against 0.845 (`[CLS]`), lenses 0.344 against 0.299. Part of the merger result is a size and brightness effect, since mergers are large nearby systems.
 
-What the HITL step does: with one similarity threshold of 0.85, 3% of holdout artifacts are flagged. With thresholds calibrated per artifact type on labelled normals from the pool, 91% are flagged and 1.9% of non-artifacts are. Matching only single patches barely changed the image score, because on stars only 14% of patches matched a prototype. Growing each match by 4 patches on the patch grid (`match_dilation`) fixes that. The radius and the number of prototypes were chosen by leave-one-source-out on the feedback pool only. The holdout has 35 artifacts, 28 of them star variants, so treat the 0.528 to 0.604 gain as indicative.
+The same code at 0.5 arcsec per pixel (112 arcsec fields, `python -m eval.real_dr10.run --pixscale 0.5`) is more favourable, but it is not what `run` does:
+
+| Measure | 0.262 arcsec/px (`run`) | 0.5 arcsec/px |
+| :--- | ---: | ---: |
+| Patch top-1%, AUROC and P@20 | 0.568, 0.50 | 0.592, 0.65 |
+| Holdout artifacts flagged after labelling | 11% | 93% |
+| AUROC with artifacts as negatives, before and after labels | 0.493, 0.493 | 0.521, 0.600 |
+
+The differences from your own runs: `run` ranks your cutouts against each other, not against these 240, and your labels are not these labels.
 
 CPU budget on a Ryzen 7, no GPU:
 
 | Measure | Result | Budget |
 | :--- | :--- | :--- |
-| One cutout end to end (load, DINOv2 batch of 1, index scoring), 30 samples | p50 92.5 ms, p95 112 ms | p95 under 150 ms |
-| Peak RSS, real corpus | 0.96 GiB | under 2.5 GiB |
+| One cutout end to end (load, DINOv2 batch of 1, index scoring), 30 samples | p50 100 ms, p95 135 ms | p95 under 150 ms |
+| Peak RSS, real corpus | 0.97 GiB | under 2.5 GiB |
 | Synthetic index, 6,000 cutouts (1.55 M vectors, IVF-SQ8), scoring only | p50 60 ms, p95 66 ms, Peak RSS 1.50 GiB | under 2.5 GiB |
 
 IVF-SQ8 against exact `IndexFlatIP`, on 236,544 real patch vectors: recall@5 is 0.968 at `nprobe=16` (0.976 at 64), and the image ranking is almost identical (Spearman 0.9998). The index only switches to IVF-SQ8 above 500,000 vectors.
@@ -98,7 +97,7 @@ On the live DR10 cache of 50 cutouts, the top 20 were cross-matched with the cur
 
 ## Known limits
 
-- Strong lenses are not detected. AUROC is 0.34 to 0.42 at every scale I tried, below chance, and I do not know why. Lens arcs are 1 to 3 arcsec and a DINOv2 patch covers about 7 arcsec at 0.5 arcsec per pixel, but zooming to the native 0.262 arcsec per pixel and a 50% central crop did not help.
+- Strong lenses are not detected: AUROC is 0.34 to 0.42 at every scale I tried. The score mostly follows how much resolved structure a cutout holds. Lens galaxies are compact and score like random fields (lens AUROC 0.505 against random fields, 0.06 against normal galaxies at 0.262 arcsec per pixel), and the area above 5 sigma alone ranks lenses below normal galaxies too (0.12). No lens cutout has a masked pixel, and compact sources are about as wide in lens fields as in random ones (median 1.16 against 1.09 arcsec, measured on the pixels). Flipping the score would reward small objects, not arcs. This control set cannot tell whether frozen DINOv2 patches see the arcs at all; that needs lenses and non-lenses matched in size and brightness.
 - Multi-scale scoring is not used. A single view costs 93 to 101 ms (p50), and combining two or three scales gives a p95 of 248 to 383 ms, over the 150 ms budget. `EngineConfig.center_crop_fraction` exists and defaults to 1.0.
 - The DR10 coadds are cosmic-ray cleaned, so the control set has no real cosmic rays. Only 11 real footprint-edge cutouts exist, from a few coverage boundaries, so that artifact type is barely tested.
 - SIMBAD was unreachable at the last live runs (the unistra mirror returned 404, the harvard mirror timed out). Verification used NED only, the SIMBAD half of the rule has not been checked live, and while it stays down no cutout can come out `uncatalogued`.

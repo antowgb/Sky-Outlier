@@ -407,6 +407,20 @@ button:disabled {
   text-transform: uppercase;
 }
 
+.coverage-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+  align-self: flex-start;
+}
+
+.coverage-badge[hidden] {
+  display: none;
+}
+
 .comparer-wrap {
   display: flex;
   flex-direction: column;

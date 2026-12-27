@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from eval.real_dr10.run import DATA_DIR
+from eval.real_dr10.run import DATA_DIRS, RUN_PIXSCALE
 from eval.real_dr10.targets import load_targets
 from sky_outlier.cache import EmbeddingCache, EmbeddingCacheKey
 from sky_outlier.engine import (
@@ -36,6 +36,7 @@ from sky_outlier.feedback import (
 from sky_outlier.ingest import load_manifest
 
 OUT = Path(__file__).with_name("hitl_selection.json")
+DATA_DIR = DATA_DIRS[RUN_PIXSCALE]  # the scale of `sky-outlier run`
 GRID = [(k, d) for k in (3, 16) for d in (0, 1, 2, 3, 4)]
 MAX_NORMAL_REDUCTION = 0.02
 
@@ -61,7 +62,7 @@ def _load() -> tuple[EmbeddingBundle, list[PatchAnomalyResult]]:
     assert manifest is not None
     ids = {t.object_id for t in load_targets().targets}
     records = [r for r in manifest.records if r.object_id in ids]
-    bundle = extract_records_with_cache(records, cfg, cache=cache, max_masked_fraction=None).bundle
+    bundle = extract_records_with_cache(records, cfg, cache=cache).bundle
     assert bundle is not None
     return bundle, score_patch_embeddings(bundle, cfg)
 
@@ -72,9 +73,9 @@ def evaluate(
     """Leave-one-source-out on pool artifacts for a single (k, dilation) configuration."""
     ts = load_targets()
     pool = [t for t in ts.targets if t.role == "feedback_pool"]
-    arts = [t for t in pool if t.is_artifact]
-    normals = [t for t in pool if not t.is_artifact]
     row_of = {o: i for i, o in enumerate(bundle.object_ids)}
+    arts = [t for t in pool if t.is_artifact and t.object_id in row_of]
+    normals = [t for t in pool if not t.is_artifact and t.object_id in row_of]
     raw = {r.object_id: r.image_score for r in results}
     sources = sorted({t.object_id.removesuffix("-off") for t in arts})
     normal_rows = [row_of[t.object_id] for t in normals]

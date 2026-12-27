@@ -5,13 +5,14 @@ These are real-data results. They are kept apart from the synthetic benchmark
 
 ```bash
 PYTHONPATH=src:. python -m eval.real_dr10.build_targets   # NED-resolve + download + split (network)
-PYTHONPATH=src:. python -m eval.benchmark --mode real-dr10  # DINOv2 CPU, writes results.json
+PYTHONPATH=src:. python -m eval.benchmark --mode real-dr10  # as `run`: 0.262 arcsec/px, writes results.json
+PYTHONPATH=src:. python -m eval.real_dr10.run --pixscale 0.5  # wider fields, writes results_0p5.json
 ```
 
 `targets.json` is checked in (positions, provenance, role); cutouts/embeddings live in the ignored
-`data/real_dr10/`. Everything is seeded (`seed = 2026`).
+`data/real_dr10_fine/` (0.262) and `data/real_dr10/` (0.5). Everything is seeded (`seed = 2026`).
 
-## Composition (240 cutouts, 224 px at 0.5 arcsec/px = 112 arcsec, DECam-only: dec in [-27, 30] deg)
+## Composition (240 cutouts, 224 px, DECam-only: dec in [-27, 30] deg)
 
 | Group | Label | Source | feedback_pool | eval_holdout |
 | :--- | :--- | :--- | ---: | ---: |
@@ -38,16 +39,23 @@ PYTHONPATH=src:. python -m eval.benchmark --mode real-dr10  # DINOv2 CPU, writes
 ## Reading the results (`results.json`)
 
 `anomalies_vs_normals_no_artifacts` is the "morphological anomalies, artifacts excluded" view;
-`anomalies_vs_all_artifacts_as_negatives` adds real artifacts as negatives;
-`pipeline_with_masked_prefilter` drops cutouts the `masked_fraction > 0.15` prefilter would reject.
+`anomalies_vs_all_artifacts_as_negatives` adds real artifacts as negatives. Cutouts with
+`masked_fraction > 0.15` are left out of the ranking, as `run` does (`masked_cutouts_left_out`).
 Intervals are seeded 1000-resample percentile bootstraps over cutouts (they do not capture
 selection bias in the curated list). With 58 positives, differences below ~0.05-0.08 AUROC are
 within noise.
 
+## HITL settings
+
+`run --feedback` uses 3 prototypes per artifact and `match_dilation` 4, chosen on the pool at
+0.5 arcsec/px. `hitl_selection.py` now runs at 0.262 and would pick 16 prototypes, but even that
+only lowers left-out pool artifacts by 3% (0.2% with 3), so the default was not changed.
+
 ## Known limits
 
 * Strong-lens arcs are ~1-3 arcsec; one DINOv2 patch spans 14 px = 7 arcsec here, so **lens
-  detection does not work in this setup** (AUROC below 0.5). Zooming to the native
+  detection does not work in this setup** (AUROC below 0.5). The score mostly follows the
+  extent of resolved structure, and lens galaxies are smaller than the `normal_galaxy` negatives. Zooming to the native
   0.262 arcsec/px and a 50% central crop did not help (0.34 to 0.42; `multiscale.py`).
 * Merger-vs-normal separation is partly a size/brightness effect: mergers are large nearby
   systems filling the frame. Normal galaxies of similar size were included to limit, not remove, it.

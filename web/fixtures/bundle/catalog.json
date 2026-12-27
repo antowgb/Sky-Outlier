@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.1.0",
-  "generated_at": "2026-12-26T15:30:03Z",
+  "schema_version": "1.3.0",
+  "generated_at": "2026-12-27T15:33:22Z",
   "survey": "ls-dr10",
   "backbone": "dinov2_vits14",
   "items": [
@@ -26,7 +26,17 @@
       ],
       "embedding_3d": null,
       "thumbnail_webp": "thumbnails/fixture-001.webp",
-      "heatmap_webp": null
+      "heatmap_webp": null,
+      "ra_center": 150.12,
+      "dec_center": 2.2,
+      "ra_peak": null,
+      "dec_peak": null,
+      "peak_xy": null,
+      "peak_snr": null,
+      "feedback_label": null,
+      "verified_sources": [
+        "ned"
+      ]
     },
     {
       "object_id": "fixture-002",
@@ -45,7 +55,18 @@
       ],
       "embedding_3d": null,
       "thumbnail_webp": "thumbnails/fixture-002.webp",
-      "heatmap_webp": null
+      "heatmap_webp": null,
+      "ra_center": 215.0,
+      "dec_center": 3.2,
+      "ra_peak": null,
+      "dec_peak": null,
+      "peak_xy": null,
+      "peak_snr": null,
+      "feedback_label": null,
+      "verified_sources": [
+        "simbad",
+        "ned"
+      ]
     },
     {
       "object_id": "fixture-003",
@@ -64,7 +85,15 @@
       ],
       "embedding_3d": null,
       "thumbnail_webp": "thumbnails/fixture-003.webp",
-      "heatmap_webp": null
+      "heatmap_webp": null,
+      "ra_center": 33.3,
+      "dec_center": 4.2,
+      "ra_peak": null,
+      "dec_peak": null,
+      "peak_xy": null,
+      "peak_snr": null,
+      "feedback_label": null,
+      "verified_sources": []
     },
     {
       "object_id": "fixture-004",
@@ -83,7 +112,15 @@
       ],
       "embedding_3d": null,
       "thumbnail_webp": "thumbnails/fixture-004.webp",
-      "heatmap_webp": null
+      "heatmap_webp": null,
+      "ra_center": 300.5,
+      "dec_center": 5.2,
+      "ra_peak": null,
+      "dec_peak": null,
+      "peak_xy": null,
+      "peak_snr": null,
+      "feedback_label": null,
+      "verified_sources": []
     }
   ]
 }

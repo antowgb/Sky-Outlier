@@ -84,6 +84,7 @@ const els = {
   errorMessage: document.getElementById("error-message"),
   targetCode: document.getElementById("target-code"),
   targetStatusPill: document.getElementById("target-status-pill"),
+  coverageBadge: document.getElementById("coverage-badge"),
   comparerFrame: document.getElementById("comparer-frame"),
   cutoutBaseImg: document.getElementById("cutout-base-img"),
   cutoutHeatmapImg: document.getElementById("cutout-heatmap-img"),
@@ -239,6 +240,13 @@ function peakWasQueried(item) {
   );
 }
 
+// Only one of SIMBAD/NED answered. No badge when neither did, or nothing was queried.
+function partialCoverageLabel(item) {
+  const sources = item.verified_sources ?? [];
+  if (sources.length !== 1) return null;
+  return `${sources[0].toUpperCase()} seul`;
+}
+
 function formatRadec(ra, dec) {
   return `${ra.toFixed(4)}°, ${dec >= 0 ? "+" : ""}${dec.toFixed(4)}°`;
 }
@@ -316,6 +324,9 @@ function renderInspector() {
   els.targetStatusPill.textContent = item.abstention_reason
     ? `${item.status} · ${item.abstention_reason.replaceAll("_", " ")}`
     : item.status;
+  const coverage = partialCoverageLabel(item);
+  els.coverageBadge.textContent = coverage ?? "";
+  els.coverageBadge.hidden = coverage === null;
 
   const hasHeatmap = Boolean(item.heatmap_webp);
   els.layerHeatmapBtn.disabled = !hasHeatmap;
@@ -393,8 +404,14 @@ function renderDirectoryGrid() {
     const status = document.createElement("span");
     status.textContent = item.status;
     meta.append(score, status);
-
+    const partial = partialCoverageLabel(item);
     card.append(img, title, meta);
+    if (partial) {
+      const badge = document.createElement("span");
+      badge.className = "coverage-badge mono";
+      badge.textContent = partial;
+      card.append(badge);
+    }
     card.addEventListener("click", () => {
       selectItem(item.object_id);
       closeDirectory();

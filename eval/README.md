@@ -8,7 +8,7 @@ Three separate benchmarks (never merge their numbers):
 | `python -m eval.benchmark --mode index-scale` | **synthetic** vectors, isolated process | Peak RSS, persistence, measured per-cutout latency of the index |
 | `python -m eval.benchmark --mode real-dr10` | **REAL** DR10 cutouts (`eval/real_dr10/`) | AUROC / PR-AUC / Precision@20 with bootstrap CIs; HITL flag rates |
 
-Real results and their limits are in `real_dr10/README.md` and `real_dr10/results.json` (patch top-1% AUROC 0.592 vs 0.525 for `[CLS]` on 58 lens/merger positives; mergers 0.875, lenses 0.391).
+Real results and their limits are in `real_dr10/README.md` and `real_dr10/results.json` (at the 0.262 arcsec/px scale of `run`: patch top-1% AUROC 0.568 vs 0.525 for `[CLS]` on 58 lens/merger positives; mergers 0.884, lenses 0.344).
 
 ---
 
@@ -57,4 +57,4 @@ The live cross-match outcomes are catalogue-verification results, not benchmark 
 | `eval/real_dr10/verify_live.py` | Live NED/SIMBAD cross-match of top-ranked cutouts | `verify_live.json` |
 | `eval/real_dr10/add_edges.py` | Add measured DR10 coverage-boundary edge cutouts | `targets.json` |
 
-Findings: dilated HITL penalties lift AUROC with artifacts as negatives from 0.528 to 0.604 (morphological AUROC unchanged at 0.592); zoom/multi-scale does not rescue lenses (AUROC 0.34-0.42 at every scale); IVF-SQ8 recall@5 is 0.968 at `nprobe=16`; single-view end-to-end latency is p50 92 ms / p95 112 ms.
+Findings: at 0.5 arcsec/px, dilated HITL penalties lift AUROC with artifacts as negatives from 0.521 to 0.600, but at the 0.262 scale of `run` they change nothing (0.493); morphological AUROC is unaffected at both; zoom/multi-scale does not rescue lenses (AUROC 0.34-0.42 at every scale); IVF-SQ8 recall@5 is 0.968 at `nprobe=16`; single-view end-to-end latency is p50 92 ms / p95 112 ms.

@@ -1,0 +1,276 @@
+{
+ "kind": "REAL_DATA",
+ "dataset_name": "real-dr10-v1",
+ "survey": "ls-dr10",
+ "pixscale_arcsec": 0.5,
+ "target_set_generated_at": "2026-12-26T15:46:54Z",
+ "n_total": 240,
+ "n_feedback_pool": 47,
+ "n_eval_holdout": 193,
+ "group_counts": {
+  "masked_edge": 11,
+  "random_field": 80,
+  "lens": 34,
+  "merger": 24,
+  "normal_galaxy": 45,
+  "bright_star": 46
+ },
+ "holdout_group_counts": {
+  "bright_star": 28,
+  "lens": 34,
+  "masked_edge": 7,
+  "merger": 24,
+  "normal_galaxy": 36,
+  "random_field": 64
+ },
+ "masked_cutouts_left_out": [
+  "edge-116",
+  "edge-125",
+  "edge-138",
+  "edge2-1020-m0.002",
+  "edge2-1020-m0.004",
+  "edge2-1020-p0.000",
+  "edge2-1020-p0.002",
+  "edge2-1020-p0.004",
+  "edge2-1220-m0.002",
+  "edge2-1220-m0.004",
+  "edge2-1220-p0.000"
+ ],
+ "views": {
+  "anomalies_vs_normals_no_artifacts": [
+   {
+    "method": "global_cls_knn",
+    "n_items": 158,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.5251724137931035,
+     "ci_low": 0.43320929305583233,
+     "ci_high": 0.6295064883835004
+    },
+    "pr_auc": {
+     "value": 0.4035219427713056,
+     "ci_low": 0.3150479332943513,
+     "ci_high": 0.5337203830778501
+    },
+    "precision_at_20": {
+     "value": 0.4,
+     "ci_low": 0.15,
+     "ci_high": 0.7
+    }
+   },
+   {
+    "method": "patch_top1_raw",
+    "n_items": 158,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.5915517241379311,
+     "ci_low": 0.49911755866329854,
+     "ci_high": 0.6898126194494234
+    },
+    "pr_auc": {
+     "value": 0.4968247211887988,
+     "ci_low": 0.38225009385558356,
+     "ci_high": 0.6446265009930696
+    },
+    "precision_at_20": {
+     "value": 0.65,
+     "ci_low": 0.4,
+     "ci_high": 0.85
+    }
+   },
+   {
+    "method": "patch_top1_hitl_artifacts_only",
+    "n_items": 158,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.5915517241379311,
+     "ci_low": 0.49911755866329854,
+     "ci_high": 0.6898126194494234
+    },
+    "pr_auc": {
+     "value": 0.4968247211887988,
+     "ci_low": 0.38225009385558356,
+     "ci_high": 0.6446265009930696
+    },
+    "precision_at_20": {
+     "value": 0.65,
+     "ci_low": 0.4,
+     "ci_high": 0.85
+    }
+   },
+   {
+    "method": "patch_top1_hitl_calibrated",
+    "n_items": 158,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.5905172413793103,
+     "ci_low": 0.4987813517667468,
+     "ci_high": 0.6887843344885123
+    },
+    "pr_auc": {
+     "value": 0.49318248102478573,
+     "ci_low": 0.3802563723945507,
+     "ci_high": 0.640352782217953
+    },
+    "precision_at_20": {
+     "value": 0.65,
+     "ci_low": 0.4,
+     "ci_high": 0.85
+    }
+   }
+  ],
+  "anomalies_vs_all_artifacts_as_negatives": [
+   {
+    "method": "global_cls_knn",
+    "n_items": 186,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.46524784482758624,
+     "ci_low": 0.3747251551519844,
+     "ci_high": 0.5558209063909384
+    },
+    "pr_auc": {
+     "value": 0.2985903087595113,
+     "ci_low": 0.22785995930878503,
+     "ci_high": 0.40040611459661496
+    },
+    "precision_at_20": {
+     "value": 0.2,
+     "ci_low": 0.05,
+     "ci_high": 0.4
+    }
+   },
+   {
+    "method": "patch_top1_raw",
+    "n_items": 186,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.5211476293103449,
+     "ci_low": 0.4375137268837883,
+     "ci_high": 0.6093771809571285
+    },
+    "pr_auc": {
+     "value": 0.3412244088615539,
+     "ci_low": 0.25667150522289534,
+     "ci_high": 0.46753053152491897
+    },
+    "precision_at_20": {
+     "value": 0.45,
+     "ci_low": 0.2,
+     "ci_high": 0.65
+    }
+   },
+   {
+    "method": "patch_top1_hitl_artifacts_only",
+    "n_items": 186,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.5211476293103449,
+     "ci_low": 0.4375137268837883,
+     "ci_high": 0.6093771809571285
+    },
+    "pr_auc": {
+     "value": 0.3412244088615539,
+     "ci_low": 0.25667150522289534,
+     "ci_high": 0.46753053152491897
+    },
+    "precision_at_20": {
+     "value": 0.45,
+     "ci_low": 0.2,
+     "ci_high": 0.65
+    }
+   },
+   {
+    "method": "patch_top1_hitl_calibrated",
+    "n_items": 186,
+    "n_positives": 58,
+    "auroc": {
+     "value": 0.599676724137931,
+     "ci_low": 0.5090047917766185,
+     "ci_high": 0.6845041752961128
+    },
+    "pr_auc": {
+     "value": 0.4272295223056124,
+     "ci_low": 0.3182207478610084,
+     "ci_high": 0.5754587866471433
+    },
+    "precision_at_20": {
+     "value": 0.55,
+     "ci_low": 0.3,
+     "ci_high": 0.75
+    }
+   }
+  ]
+ },
+ "auroc_by_anomaly_group": {
+  "lens": {
+   "global_cls_knn": {
+    "value": 0.3002941176470588,
+    "ci_low": 0.20748291518659234,
+    "ci_high": 0.3961477956567241
+   },
+   "patch_top1_raw": {
+    "value": 0.39147058823529407,
+    "ci_low": 0.2926367213552087,
+    "ci_high": 0.4930354359720712
+   },
+   "patch_top1_hitl_artifacts_only": {
+    "value": 0.39147058823529407,
+    "ci_low": 0.2926367213552087,
+    "ci_high": 0.4930354359720712
+   },
+   "patch_top1_hitl_calibrated": {
+    "value": 0.39147058823529407,
+    "ci_low": 0.2926367213552087,
+    "ci_high": 0.4930354359720712
+   }
+  },
+  "merger": {
+   "global_cls_knn": {
+    "value": 0.84375,
+    "ci_low": 0.7749473788943821,
+    "ci_high": 0.9083686138969819
+   },
+   "patch_top1_raw": {
+    "value": 0.875,
+    "ci_low": 0.8113241792929292,
+    "ci_high": 0.9301361960327351
+   },
+   "patch_top1_hitl_artifacts_only": {
+    "value": 0.875,
+    "ci_low": 0.8113241792929292,
+    "ci_high": 0.9301361960327351
+   },
+   "patch_top1_hitl_calibrated": {
+    "value": 0.8725,
+    "ci_low": 0.806232638888889,
+    "ci_high": 0.927253133464534
+   }
+  }
+ },
+ "n_feedback_pool_normals": 25,
+ "hitl_flag_rates": {
+  "patch_top1_hitl_artifacts_only": {
+   "holdout_artifacts_flagged": 0.0,
+   "holdout_non_artifacts_flagged": 0.0
+  },
+  "patch_top1_hitl_calibrated": {
+   "holdout_artifacts_flagged": 0.9285714285714286,
+   "holdout_non_artifacts_flagged": 0.012658227848101266
+  }
+ },
+ "performance": {
+  "dinov2_batch_extract_seconds_total": 0.4093839340021077,
+  "dinov2_cache_hits": 229,
+  "dinov2_cache_misses": 0,
+  "dinov2_single_cutout_ms_p50": 30.794430000241846,
+  "dinov2_single_cutout_ms_p95": 36.74347330143064,
+  "dinov2_latency_samples": 24,
+  "scoring_seconds": 6.3970012919999135,
+  "scoring_ms_per_cutout_amortized": 27.934503458514907,
+  "patches_indexed": 58624,
+  "peak_rss_gib": 0.9691810607910156,
+  "peak_rss_note": "ru_maxrss of this process (includes PyTorch + DINOv2)."
+ },
+ "label_policy": "positives = NED-catalogued gravitational lenses and interacting/merging systems; negatives = NED-catalogued regular galaxies, random sky fields, and real artifacts (bright-star halos/spikes, footprint edges). Labels are catalogue-level, not visually re-verified."
+}

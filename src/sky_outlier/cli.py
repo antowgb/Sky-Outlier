@@ -98,7 +98,7 @@ def load_targets_csv(path: Path) -> list[CutoutSpec]:
     return specs
 
 
-def _apply_feedback(
+def apply_feedback(
     entries: Sequence[FeedbackEntry],
     results: Sequence[PatchAnomalyResult],
     bundle: EmbeddingBundle,
@@ -163,9 +163,7 @@ def run_pipeline(
     ignored = tuple(e.object_id for e in entries if e.object_id not in scored)
     entries = [e for e in entries if e.object_id in scored]
     if entries:
-        adjusted = _apply_feedback(
-            entries, results, bundle, options.cache_dir / "artifact_bank.npz"
-        )
+        adjusted = apply_feedback(entries, results, bundle, options.cache_dir / "artifact_bank.npz")
     else:
         adjusted = [
             AdjustedScore(
