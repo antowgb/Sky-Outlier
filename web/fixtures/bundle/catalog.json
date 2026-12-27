@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.1.0",
+  "generated_at": "2026-12-26T15:30:03Z",
+  "survey": "ls-dr10",
+  "backbone": "dinov2_vits14",
+  "items": [
+    {
+      "object_id": "fixture-001",
+      "ra_deg": 150.12,
+      "dec_deg": 2.2,
+      "raw_score": 0.0,
+      "adjusted_score": 0.0,
+      "status": "catalogued",
+      "abstention_reason": null,
+      "verified": true,
+      "top_match": {
+        "catalog": "NED",
+        "identifier": "FIXTURE G 1",
+        "object_type": "G",
+        "separation_arcsec": 0.9
+      },
+      "coords_3d": [
+        -0.866432,
+        0.497818,
+        0.038388
+      ],
+      "embedding_3d": null,
+      "thumbnail_webp": "thumbnails/fixture-001.webp",
+      "heatmap_webp": null
+    },
+    {
+      "object_id": "fixture-002",
+      "ra_deg": 215.0,
+      "dec_deg": 3.2,
+      "raw_score": 0.0,
+      "adjusted_score": 0.0,
+      "status": "uncatalogued",
+      "abstention_reason": null,
+      "verified": true,
+      "top_match": null,
+      "coords_3d": [
+        -0.817875,
+        -0.572682,
+        0.055822
+      ],
+      "embedding_3d": null,
+      "thumbnail_webp": "thumbnails/fixture-002.webp",
+      "heatmap_webp": null
+    },
+    {
+      "object_id": "fixture-003",
+      "ra_deg": 33.3,
+      "dec_deg": 4.2,
+      "raw_score": 0.0,
+      "adjusted_score": 0.0,
+      "status": "abstained",
+      "abstention_reason": "not_verified",
+      "verified": false,
+      "top_match": null,
+      "coords_3d": [
+        0.833563,
+        0.547548,
+        0.073238
+      ],
+      "embedding_3d": null,
+      "thumbnail_webp": "thumbnails/fixture-003.webp",
+      "heatmap_webp": null
+    },
+    {
+      "object_id": "fixture-004",
+      "ra_deg": 300.5,
+      "dec_deg": 5.2,
+      "raw_score": 0.0,
+      "adjusted_score": 0.0,
+      "status": "abstained",
+      "abstention_reason": "masked_pixels",
+      "verified": false,
+      "top_match": null,
+      "coords_3d": [
+        0.50545,
+        -0.858083,
+        0.090633
+      ],
+      "embedding_3d": null,
+      "thumbnail_webp": "thumbnails/fixture-004.webp",
+      "heatmap_webp": null
+    }
+  ]
+}

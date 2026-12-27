@@ -1,0 +1,79 @@
+{
+ "protocol": "Choose HITL prototype count / match dilation using the feedback_pool ONLY (no holdout).\n\nProtocol (declared before looking at any result): leave-one-source-out over pool artifact\nsources; thresholds are re-calibrated per fold from pool normals; the config maximizing the mean\nrelative score reduction on the left-out artifacts, subject to a mean relative reduction <= 2% on\npool normals, wins (ties -> fewer prototypes, smaller dilation). Writes hitl_selection.json.\n",
+ "grid": [
+  {
+   "prototypes_per_artifact": 3,
+   "match_dilation": 0,
+   "artifact_reduction": 0.022507668576427196,
+   "artifact_flagged": 1.0,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 3,
+   "match_dilation": 1,
+   "artifact_reduction": 0.0971670577485774,
+   "artifact_flagged": 1.0,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 3,
+   "match_dilation": 2,
+   "artifact_reduction": 0.1865964268068807,
+   "artifact_flagged": 1.0,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 3,
+   "match_dilation": 3,
+   "artifact_reduction": 0.2971161948406828,
+   "artifact_flagged": 1.0,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 3,
+   "match_dilation": 4,
+   "artifact_reduction": 0.3777234049980741,
+   "artifact_flagged": 1.0,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 16,
+   "match_dilation": 0,
+   "artifact_reduction": 0.013786880712976296,
+   "artifact_flagged": 0.7272727272727273,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 16,
+   "match_dilation": 1,
+   "artifact_reduction": 0.05381932455826315,
+   "artifact_flagged": 0.7272727272727273,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 16,
+   "match_dilation": 2,
+   "artifact_reduction": 0.10828954589603862,
+   "artifact_flagged": 0.7272727272727273,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 16,
+   "match_dilation": 3,
+   "artifact_reduction": 0.15208778025663558,
+   "artifact_flagged": 0.7272727272727273,
+   "normal_reduction": 0.0
+  },
+  {
+   "prototypes_per_artifact": 16,
+   "match_dilation": 4,
+   "artifact_reduction": 0.2150393974718315,
+   "artifact_flagged": 0.7272727272727273,
+   "normal_reduction": 0.0
+  }
+ ],
+ "selected": {
+  "prototypes_per_artifact": 3,
+  "match_dilation": 4
+ }
+}

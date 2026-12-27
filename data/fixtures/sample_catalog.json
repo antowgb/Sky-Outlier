@@ -1,0 +1,35 @@
+[
+  {
+    "object_id": "ls-dr10-001",
+    "ra_deg": 150.1191667,
+    "dec_deg": 2.2058333,
+    "survey": "ls-dr10",
+    "pixscale_arcsec": 0.262,
+    "size_px": 224,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+    "cache_path": "data/fixtures/ls-dr10-001.npy",
+    "preprocess_version": "v1"
+  },
+  {
+    "object_id": "ls-dr10-002",
+    "ra_deg": 214.99125,
+    "dec_deg": 52.8741667,
+    "survey": "ls-dr10",
+    "pixscale_arcsec": 0.262,
+    "size_px": 224,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000002",
+    "cache_path": "data/fixtures/ls-dr10-002.npy",
+    "preprocess_version": "v1"
+  },
+  {
+    "object_id": "ls-dr10-003",
+    "ra_deg": 53.1625,
+    "dec_deg": -27.7913889,
+    "survey": "ls-dr10",
+    "pixscale_arcsec": 0.262,
+    "size_px": 224,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000003",
+    "cache_path": "data/fixtures/ls-dr10-003.npy",
+    "preprocess_version": "v1"
+  }
+]

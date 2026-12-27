@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install development dependencies
+        run: uv sync --extra dev --extra e2e
+
+      - name: Install Playwright Chromium
+        run: uv run playwright install --with-deps chromium
+
+      - name: Lint and format check (ruff)
+        run: |
+          uv run ruff check src tests scripts eval
+          uv run ruff format --check src tests scripts eval
+
+      - name: Static type check (mypy)
+        run: uv run mypy src tests scripts eval
+
+      - name: Validate web fixture catalog.json schema (NaN/Infinity, false uncatalogued)
+        run: uv run python -m sky_outlier.schema_check web/fixtures/bundle/catalog.json
+
+      - name: Run unit and browser tests (pytest, includes Playwright e2e)
+        run: uv run pytest

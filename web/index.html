@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en" data-status="abstained">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sky Outlier | Interstellar Anomaly Observatory</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <canvas
+        id="cosmos-canvas"
+        aria-label="Interactive 3D sky and DINOv2 anomaly observatory"
+      ></canvas>
+
+      <div class="ambient-glow" aria-hidden="true"></div>
+
+      <header class="hud-top">
+        <div class="hud-brand">
+          <span class="status-beacon" aria-hidden="true"></span>
+          <span class="wordmark">SKY OUTLIER</span>
+          <span class="hud-meta mono" id="bundle-meta">LOADING...</span>
+        </div>
+
+        <div class="hud-actions" role="toolbar" aria-label="Projection and search">
+          <div class="hud-segmented" role="group" aria-label="3D projection mode">
+            <button
+              type="button"
+              class="hud-seg-btn is-active"
+              id="mode-sky-btn"
+              aria-pressed="true"
+            >
+              Sky Sphere
+            </button>
+            <button type="button" class="hud-seg-btn" id="mode-pca-btn" aria-pressed="false">
+              DINOv2 3D
+            </button>
+          </div>
+          <button type="button" class="hud-chip mono" id="open-directory-btn">
+            Search [K]
+          </button>
+        </div>
+      </header>
+
+      <div class="stage-middle">
+        <nav class="orbital-rail" aria-label="Ranked anomaly orbit">
+          <div class="rail-filters" role="group" aria-label="Filter by verification status">
+            <button
+              type="button"
+              class="rail-filter is-active"
+              data-status="all"
+              aria-pressed="true"
+            >
+              <span class="filter-dot" aria-hidden="true"></span>
+              All <span class="mono" id="count-all">0</span>
+            </button>
+            <button type="button" class="rail-filter" data-status="catalogued" aria-pressed="false">
+              Catalogued <span class="mono" id="count-catalogued">0</span>
+            </button>
+            <button
+              type="button"
+              class="rail-filter"
+              data-status="uncatalogued"
+              aria-pressed="false"
+            >
+              Uncatalogued <span class="mono" id="count-uncatalogued">0</span>
+            </button>
+            <button type="button" class="rail-filter" data-status="abstained" aria-pressed="false">
+              Abstained <span class="mono" id="count-abstained">0</span>
+            </button>
+          </div>
+
+          <div
+            class="orbital-list"
+            id="orbital-list"
+            role="listbox"
+            aria-label="Visible anomalies"
+          ></div>
+
+          <div class="rail-empty" id="rail-empty" hidden>
+            <p>No targets match this filter.</p>
+            <button type="button" class="hud-chip mono" id="rail-reset-btn">Reset filters</button>
+          </div>
+        </nav>
+
+        <div class="stage-spacer" aria-hidden="true"></div>
+
+        <aside class="target-card" aria-label="Selected anomaly inspector">
+          <span class="corner corner-tl" aria-hidden="true"></span>
+          <span class="corner corner-tr" aria-hidden="true"></span>
+          <span class="corner corner-bl" aria-hidden="true"></span>
+          <span class="corner corner-br" aria-hidden="true"></span>
+
+          <div class="target-head">
+            <span class="mono target-code" id="target-code">OBJ-01</span>
+            <span class="mono target-status" id="target-status-pill">-</span>
+          </div>
+
+          <div class="comparer-wrap">
+            <div class="comparer-frame" id="comparer-frame">
+              <img
+                id="cutout-base-img"
+                class="comparer-img"
+                width="200"
+                height="200"
+                fetchpriority="high"
+                alt="Selected astronomical cutout"
+              />
+              <img
+                id="cutout-heatmap-img"
+                class="comparer-img comparer-overlay"
+                width="200"
+                height="200"
+                alt="Patch anomaly heatmap overlay"
+                hidden
+              />
+              <div class="split-divider" id="split-divider" aria-hidden="true" hidden></div>
+            </div>
+
+            <div class="comparer-controls" role="group" aria-label="Cutout visual layer">
+              <button
+                type="button"
+                class="layer-btn is-active"
+                id="layer-input-btn"
+                aria-pressed="true"
+              >
+                Input
+              </button>
+              <button type="button" class="layer-btn" id="layer-heatmap-btn" aria-pressed="false">
+                Heatmap
+              </button>
+              <button type="button" class="layer-btn" id="layer-split-btn" aria-pressed="false">
+                Split
+              </button>
+            </div>
+
+            <div class="split-slider-row" id="split-slider-row" hidden>
+              <label class="mono muted" for="split-slider">Curtain</label>
+              <input
+                id="split-slider"
+                class="split-slider"
+                type="range"
+                min="0"
+                max="100"
+                value="50"
+              />
+              <span class="mono muted" id="split-pct">50%</span>
+            </div>
+
+            <p class="media-note mono muted" id="heatmap-note" hidden>
+              Heatmap generated for top-ranked cutouts only.
+            </p>
+          </div>
+
+          <div class="target-identity">
+            <h1 class="target-title mono" id="detail-id">-</h1>
+            <p class="target-subtitle mono" id="detail-match">No catalog counterpart</p>
+          </div>
+
+          <dl class="telemetry-mini">
+            <div>
+              <dt>RA / Dec (ICRS)</dt>
+              <dd class="mono" id="detail-radec">-</dd>
+            </div>
+            <div>
+              <dt>Top-1% Score</dt>
+              <dd class="mono" id="detail-score">-</dd>
+            </div>
+          </dl>
+
+          <div class="target-footer">
+            <div class="step-group">
+              <button type="button" class="hud-chip mono" id="prev-item-btn" aria-label="Previous">
+                Prev
+              </button>
+              <button type="button" class="hud-chip mono" id="next-item-btn" aria-label="Next">
+                Next
+              </button>
+            </div>
+            <button type="button" class="cta-pill" id="open-directory-from-card">
+              All Cutouts [K]
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="hud-bottom">
+        <div class="telemetry-hints mono">
+          <span>Drag to orbit</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span>Scroll to zoom</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span>Arrows to step</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <button type="button" class="hint-btn" id="hint-heatmap-btn">[H] Heatmap</button>
+          <span class="sep" aria-hidden="true">·</span>
+          <button type="button" class="hint-btn" id="hint-mode-btn">[V] 3D Mode</button>
+        </div>
+
+        <div class="camera-bar mono">
+          <button type="button" class="hint-btn" id="zoom-out-btn">Zoom -</button>
+          <span class="sep" aria-hidden="true">·</span>
+          <button type="button" class="hint-btn" id="zoom-in-btn">Zoom +</button>
+          <span class="sep" aria-hidden="true">·</span>
+          <button type="button" class="hint-btn" id="reset-view-btn">Reset</button>
+        </div>
+      </footer>
+
+      <div class="hover-card" id="hover-card" hidden>
+        <img id="hover-thumb" width="56" height="56" alt="" />
+        <div class="hover-meta mono">
+          <span id="hover-id">-</span>
+          <span class="muted" id="hover-score">-</span>
+        </div>
+      </div>
+
+      <div class="stage-overlay" id="loading-state">
+        <p class="mono">INITIALIZING OBSERVATORY TELEMETRY...</p>
+      </div>
+
+      <div class="stage-overlay is-error" id="error-state" hidden>
+        <p class="mono" id="error-message">Failed to load catalog.json.</p>
+      </div>
+    </main>
+
+    <div
+      class="directory-modal"
+      id="directory-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dir-title"
+      hidden
+    >
+      <div class="directory-backdrop" id="directory-backdrop"></div>
+      <div class="directory-panel">
+        <div class="directory-header">
+          <div>
+            <span class="mono muted dir-kicker">SKY OUTLIER OBSERVATORY</span>
+            <h2 class="dir-title" id="dir-title">All Cutouts</h2>
+          </div>
+          <button type="button" class="hud-chip mono" id="close-directory-btn">Close [ESC]</button>
+        </div>
+
+        <div class="directory-toolbar">
+          <div class="dir-field">
+            <label class="mono muted" for="search-input">Filter by ID or Match</label>
+            <input
+              id="search-input"
+              class="dir-input"
+              type="search"
+              placeholder="e.g. ls-dr10-0016 or COSMOS"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="dir-field dir-range">
+            <label class="mono muted" for="min-score-input">
+              Min Score: <span id="min-score-value">0.00</span>
+            </label>
+            <input
+              id="min-score-input"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0"
+            />
+          </div>
+
+          <div class="dir-counts mono muted" id="dir-visible-count">50 items</div>
+        </div>
+
+        <div class="directory-grid" id="directory-grid"></div>
+
+        <div class="dir-empty" id="dir-empty" hidden>
+          <p>No cutouts match these filters.</p>
+          <button type="button" class="cta-pill" id="clear-filters-btn">Reset filters</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,127 @@
+{
+ "n_queried": 16,
+ "simbad_available": false,
+ "weighted_rule": {
+  "catalogued": 7,
+  "crowded_field": 7,
+  "network_unavailable": 2
+ },
+ "count_only_rule_same_matches": {
+  "catalogued": 7,
+  "crowded_field": 7
+ },
+ "per_object": {
+  "field-089": {
+   "group": "random_field",
+   "status": "catalogued",
+   "reason": null,
+   "crowding_score": 0.28080841964235426,
+   "n_matches": 1
+  },
+  "merger-arp-105": {
+   "group": "merger",
+   "status": "catalogued",
+   "reason": null,
+   "crowding_score": 1.0,
+   "n_matches": 1
+  },
+  "merger-ngc-7252": {
+   "group": "merger",
+   "status": "abstained",
+   "reason": "crowded_field",
+   "crowding_score": 6.515169465903139,
+   "n_matches": 19
+  },
+  "normal-messier-104": {
+   "group": "normal_galaxy",
+   "status": "abstained",
+   "reason": "crowded_field",
+   "crowding_score": 10.623603622029561,
+   "n_matches": 27
+  },
+  "merger-ngc-4410": {
+   "group": "merger",
+   "status": "catalogued",
+   "reason": null,
+   "crowding_score": 1.0,
+   "n_matches": 1
+  },
+  "field-052": {
+   "group": "random_field",
+   "status": "abstained",
+   "reason": "network_unavailable",
+   "crowding_score": null,
+   "n_matches": 0
+  },
+  "merger-sn-2004gt-host": {
+   "group": "merger",
+   "status": "abstained",
+   "reason": "crowded_field",
+   "crowding_score": 20.224820193986936,
+   "n_matches": 43
+  },
+  "merger-ngc-1614": {
+   "group": "merger",
+   "status": "abstained",
+   "reason": "crowded_field",
+   "crowding_score": 25.194273658524864,
+   "n_matches": 44
+  },
+  "merger-ngc-3808": {
+   "group": "merger",
+   "status": "catalogued",
+   "reason": null,
+   "crowding_score": 2.0283986621043857,
+   "n_matches": 3
+  },
+  "lens-sdss-j1020-1122": {
+   "group": "lens",
+   "status": "catalogued",
+   "reason": null,
+   "crowding_score": 2.7482267100785123,
+   "n_matches": 3
+  },
+  "merger-ngc-0520": {
+   "group": "merger",
+   "status": "abstained",
+   "reason": "crowded_field",
+   "crowding_score": 11.588988760478616,
+   "n_matches": 28
+  },
+  "merger-arp-256": {
+   "group": "merger",
+   "status": "catalogued",
+   "reason": null,
+   "crowding_score": 1.0,
+   "n_matches": 1
+  },
+  "normal-ngc-5364": {
+   "group": "normal_galaxy",
+   "status": "catalogued",
+   "reason": null,
+   "crowding_score": 1.0,
+   "n_matches": 1
+  },
+  "normal-ngc-4698": {
+   "group": "normal_galaxy",
+   "status": "abstained",
+   "reason": "crowded_field",
+   "crowding_score": 2.5110091243863693,
+   "n_matches": 4
+  },
+  "merger-ngc-5953": {
+   "group": "merger",
+   "status": "abstained",
+   "reason": "crowded_field",
+   "crowding_score": 3.463104616919899,
+   "n_matches": 9
+  },
+  "field-031": {
+   "group": "random_field",
+   "status": "abstained",
+   "reason": "network_unavailable",
+   "crowding_score": null,
+   "n_matches": 0
+  }
+ }
+}
