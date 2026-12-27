@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "sky-outlier"
-version = "1.0.0"
+version = "1.0.1"
 description = "Local patch-level astronomical anomaly discovery engine using frozen DINOv2 embeddings and human-in-the-loop artifact filtering."
 readme = "README.md"
 license = { text = "MIT" }

@@ -55,8 +55,7 @@ def main() -> None:
     rng = np.random.default_rng(2027)
     ts = load_targets()
     existing = {t.object_id for t in ts.targets}
-    # Probe in a scratch cache: ingest_catalog rewrites manifest.json for the specs it is given,
-    # so the real cache is only touched once, at the end, with every spec.
+    # Probe in a scratch cache, so rejected positions never enter the real manifest.
     cfg = IngestConfig(
         cache_dir=DATA_DIR / "edge_probe", rate_limit_seconds=0.2, max_batch_size=500
     )

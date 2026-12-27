@@ -20,6 +20,7 @@ from sky_outlier.ingest import (
     compute_sha256,
     ingest_catalog,
     linear_preview,
+    load_manifest,
     load_specs_from_json,
     preprocess_cutout,
     preprocess_cutout_with_stats,
@@ -189,3 +190,66 @@ def test_render_contact_sheet(tmp_path: Path) -> None:
     with Image.open(sheet_path) as img:
         assert img.width > 500
         assert img.height > 400
+
+
+def _fits_server(tmp_path: Path, calls: list[float]) -> httpx.MockTransport:
+    """Serve a distinct FITS per RA; RA above 300 deg answers HTTP 500."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        ra_deg = float(request.url.params["ra"])
+        calls.append(ra_deg)
+        if ra_deg > 300.0:
+            return httpx.Response(status_code=500)
+        rng = np.random.default_rng(int(ra_deg))
+        cube = rng.uniform(0.5, 5.0, size=(3, 56, 56)).astype(np.float32)
+        return httpx.Response(status_code=200, content=_make_fits_bytes(tmp_path, cube))
+
+    return httpx.MockTransport(handler)
+
+
+def _spec(object_id: str, ra_deg: float) -> CutoutSpec:
+    return CutoutSpec(object_id=object_id, ra_deg=ra_deg, dec_deg=0.0)
+
+
+def test_changed_coordinates_download_a_new_image(tmp_path: Path) -> None:
+    """A reused object_id never keeps the old pixels under new coordinates."""
+    calls: list[float] = []
+    config = IngestConfig(cache_dir=tmp_path / "cache", rate_limit_seconds=0.0)
+    with httpx.Client(transport=_fits_server(tmp_path, calls)) as client:
+        first = ingest_catalog([_spec("a", 10.0)], config, client=client)
+        second = ingest_catalog([_spec("a", 200.0)], config, client=client)
+        assert calls == [10.0, 200.0]
+        assert second.records[0].sha256 != first.records[0].sha256
+
+        # A failed re-download must not leave the old file to be reused on the next run.
+        with pytest.raises(httpx.HTTPStatusError):
+            ingest_catalog([_spec("a", 350.0)], config, client=client)
+        with pytest.raises(httpx.HTTPStatusError):
+            ingest_catalog([_spec("a", 350.0)], config, client=client)
+        assert calls == [10.0, 200.0, 350.0, 350.0]
+
+
+def test_one_failed_cutout_does_not_abort_the_batch(tmp_path: Path) -> None:
+    """Successful cutouts are kept and persisted; the failure is reported."""
+    config = IngestConfig(cache_dir=tmp_path / "cache", rate_limit_seconds=0.0)
+    specs = [_spec("a", 10.0), _spec("bad", 350.0), _spec("b", 20.0)]
+    with httpx.Client(transport=_fits_server(tmp_path, [])) as client:
+        summary = ingest_catalog(specs, config, client=client)
+    assert [r.object_id for r in summary.records] == ["a", "b"]
+    assert [object_id for object_id, _ in summary.failures] == ["bad"]
+    manifest = load_manifest(summary.manifest_path)
+    assert manifest is not None
+    assert {r.object_id for r in manifest.records} == {"a", "b"}
+
+
+def test_subset_ingest_keeps_other_manifest_records(tmp_path: Path) -> None:
+    """Ingesting part of a catalogue does not drop the rest of the manifest."""
+    config = IngestConfig(cache_dir=tmp_path / "cache", rate_limit_seconds=0.0)
+    with httpx.Client(transport=_fits_server(tmp_path, [])) as client:
+        ingest_catalog([_spec("a", 10.0), _spec("b", 20.0)], config, client=client)
+        summary = ingest_catalog([_spec("a", 10.0)], config, client=client)
+    assert [r.object_id for r in summary.records] == ["a"]
+    manifest = load_manifest(summary.manifest_path)
+    assert manifest is not None
+    assert {r.object_id for r in manifest.records} == {"a", "b"}
+    assert manifest.manifest_sha256 == summary.manifest_sha256

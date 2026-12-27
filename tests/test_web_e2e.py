@@ -152,3 +152,19 @@ def test_observatory_reports_error_for_missing_bundle(site: str, browser: Browse
     page.wait_for_selector("#error-state:not([hidden])", timeout=15000)
     assert "catalog.json" in page.locator("#error-message").inner_text()
     page.close()
+
+
+def test_sky_view_centres_the_selected_cutout(site: str, browser: Browser) -> None:
+    page = browser.new_page(reduced_motion="reduce")
+    page.goto(f"{site}/web/index.html?bundle={site}/bundle/catalog.json")
+    page.wait_for_function(
+        "document.getElementById('loading-state').hidden === true", timeout=15000
+    )
+    box = page.locator("#cosmos-canvas").bounding_box()
+    assert box is not None
+
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+    page.wait_for_selector("#hover-card:not([hidden])", timeout=5000)
+    assert page.locator("#hover-id").inner_text() == page.locator("#detail-id").inner_text()
+    page.close()

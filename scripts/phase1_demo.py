@@ -155,6 +155,9 @@ def main() -> None:
         f"manifest_sha256={first.manifest_sha256[:16]}..."
     )
 
+    for object_id, error in first.failures:
+        print(f"[Run 1] failed {object_id}: {error}")
+
     second = ingest_catalog(specs, config)
     print(
         f"[Run 2] total={len(second.records)} downloaded={second.downloaded_count} "

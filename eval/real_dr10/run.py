@@ -142,6 +142,8 @@ def run(refresh_embeddings: bool = False) -> dict[str, Any]:
     summary = ingest_catalog(
         _specs(ts), IngestConfig(cache_dir=DATA_DIR / "cache", rate_limit_seconds=0.2)
     )
+    if summary.failures:
+        raise RuntimeError(f"Benchmark needs every target; ingestion failed: {summary.failures}")
     records = [r for r in summary.records if r.object_id in by_id]
     cfg = EngineConfig()
     cache = EmbeddingCache(

@@ -4,7 +4,7 @@ sky-outlier ranks Legacy Surveys DR10 cutouts by how unusual they look, on a CPU
 Each cutout is scored patch by patch, so a small oddity is not averaged away by the rest of the image.
 The top candidates are cross-matched against SIMBAD and NED, and the tool abstains whenever the match is unreliable.
 
-Current version: 1.0.0. Tests run offline. Downloading cutouts and querying SIMBAD or NED needs network access. Inference runs locally.
+Current version: 1.0.1. Tests run offline. Downloading cutouts and querying SIMBAD or NED needs network access. Inference runs locally.
 
 ![Web viewer: 3D projection of the DINOv2 embeddings, ranked list, and the input and patch heatmap of the top cutout](docs/web-ui.webp)
 
@@ -148,4 +148,4 @@ TROUBLESHOOTING.md bugs hit during development and their fixes
 
 ## Status
 
-Version 1.0.0 covers the five phases, the persistent index, the embedding cache, weighted `crowded_field`, per-type HITL thresholds, CI validation of `catalog.json`, a browser test and the real DR10 benchmark. Still open: understanding why lenses fail, a live SIMBAD check, more independent edge and spike examples, and validation on expert-labelled data. License: MIT.
+Version 1.0.1 covers the five phases, the persistent index, the embedding cache, weighted `crowded_field`, per-type HITL thresholds, CI validation of `catalog.json`, a browser test and the real DR10 benchmark. Still open: understanding why lenses fail, a live SIMBAD check, more independent edge and spike examples, and validation on expert-labelled data. License: MIT.

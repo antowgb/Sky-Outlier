@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -17,6 +18,8 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+logger = logging.getLogger(__name__)
 
 MAX_BATCH_SIZE = 500
 LEGACY_SURVEY_FITS_URL = "https://www.legacysurvey.org/viewer/fits-cutout"
@@ -147,6 +150,7 @@ class IngestSummary:
     downloaded_count: int
     reprocessed_count: int
     cache_hit_count: int
+    failures: tuple[tuple[str, str], ...] = ()
 
 
 def compute_sha256(path: Path) -> str:
@@ -450,6 +454,17 @@ def save_manifest(manifest: CatalogManifest, manifest_path: Path) -> Path:
     return _atomic_write_bytes(manifest_path, payload)
 
 
+def _same_sky_request(spec: CutoutSpec, existing: CutoutRecord) -> bool:
+    """Check whether a record's raw FITS was downloaded for the same pixels as ``spec``."""
+    return (
+        existing.ra_deg == spec.ra_deg
+        and existing.dec_deg == spec.dec_deg
+        and existing.survey == spec.survey
+        and existing.pixscale_arcsec == spec.pixscale_arcsec
+        and existing.size_px == spec.size_px
+    )
+
+
 def _matches_existing_record(
     spec: CutoutSpec,
     existing: CutoutRecord | None,
@@ -458,14 +473,7 @@ def _matches_existing_record(
     """Check whether an existing manifest record matches the requested spec and version."""
     if existing is None:
         return False
-    return (
-        existing.ra_deg == spec.ra_deg
-        and existing.dec_deg == spec.dec_deg
-        and existing.survey == spec.survey
-        and existing.pixscale_arcsec == spec.pixscale_arcsec
-        and existing.size_px == spec.size_px
-        and existing.preprocess_version == preprocess_version
-    )
+    return _same_sky_request(spec, existing) and existing.preprocess_version == preprocess_version
 
 
 def _download_cutout(
@@ -478,9 +486,14 @@ def _download_cutout(
     url = build_legacy_survey_url(spec, bands=bands)
     response = client.get(url)
     response.raise_for_status()
-    _atomic_write_bytes(raw_path, response.content)
-    # Validate the downloaded payload immediately so corrupted responses never enter cache.
-    read_fits_primary_hdu(raw_path)
+    # Validate in a temporary file so a corrupted response never replaces a cached FITS.
+    tmp_path = raw_path.with_name(f".{raw_path.name}.download.{os.getpid()}")
+    try:
+        tmp_path.write_bytes(response.content)
+        read_fits_primary_hdu(tmp_path)
+        os.replace(tmp_path, raw_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def ingest_catalog(
@@ -489,7 +502,12 @@ def ingest_catalog(
     *,
     client: httpx.Client | None = None,
 ) -> IngestSummary:
-    """Download or reuse cached cutouts idempotently for a bounded coordinate batch."""
+    """Download or reuse cached cutouts idempotently for a bounded coordinate batch.
+
+    A cutout that cannot be downloaded or decoded is listed in ``IngestSummary.failures`` and
+    the rest of the batch goes on; the first error is raised only when no cutout succeeds.
+    The manifest keeps earlier records that are not part of this batch.
+    """
     if len(specs) > config.max_batch_size:
         raise ValueError(
             f"Batch size {len(specs)} exceeds configured max_batch_size={config.max_batch_size}."
@@ -515,10 +533,24 @@ def ingest_catalog(
     )
 
     records: list[CutoutRecord] = []
+    failures: list[tuple[str, str]] = []
+    first_error: Exception | None = None
     downloaded_count = 0
     reprocessed_count = 0
     cache_hit_count = 0
     network_calls = 0
+    manifest_by_id = dict(existing_by_id)
+
+    def persist_manifest() -> str:
+        kept = tuple(manifest_by_id.values())
+        digest = compute_manifest_sha256(kept)
+        manifest = CatalogManifest(
+            preprocess_version=config.preprocess_version,
+            records=kept,
+            manifest_sha256=digest,
+        )
+        save_manifest(manifest, manifest_path)
+        return digest
 
     owns_client = client is None
     active_client = (
@@ -545,11 +577,16 @@ def ingest_catalog(
                 cache_hit_count += 1
                 continue
 
+            # The entry is about to be rebuilt: drop it until the new one is complete.
+            manifest_by_id.pop(spec.object_id, None)
             raw_is_reusable = False
             if raw_path.exists():
-                if existing is not None and compute_sha256(raw_path) == existing.raw_sha256:
-                    raw_is_reusable = True
-                elif existing is None:
+                if existing is not None:
+                    raw_is_reusable = (
+                        _same_sky_request(spec, existing)
+                        and compute_sha256(raw_path) == existing.raw_sha256
+                    )
+                else:
                     # Allow pre-seeded local FITS files (e.g. offline synthetic runs) without HTTP.
                     try:
                         read_fits_primary_hdu(raw_path)
@@ -557,22 +594,33 @@ def ingest_catalog(
                     except ValueError:
                         raw_is_reusable = False
 
-            if not raw_is_reusable:
-                if network_calls > 0 and config.rate_limit_seconds > 0.0:
-                    time.sleep(config.rate_limit_seconds)
-                _download_cutout(active_client, spec, raw_path, bands=config.bands)
-                network_calls += 1
-                downloaded_count += 1
-            else:
-                reprocessed_count += 1
+            try:
+                if not raw_is_reusable:
+                    # If the download fails, a stale file must not be taken for these pixels later.
+                    raw_path.unlink(missing_ok=True)
+                    if network_calls > 0 and config.rate_limit_seconds > 0.0:
+                        time.sleep(config.rate_limit_seconds)
+                    network_calls += 1
+                    _download_cutout(active_client, spec, raw_path, bands=config.bands)
+                    downloaded_count += 1
+                else:
+                    reprocessed_count += 1
 
-            prep = preprocess_cutout_with_stats(
-                raw_path,
-                proc_path,
-                target_size_px=spec.size_px,
-                softening=config.asinh_softening,
-                clip_percentile=config.clip_percentile,
-            )
+                prep = preprocess_cutout_with_stats(
+                    raw_path,
+                    proc_path,
+                    target_size_px=spec.size_px,
+                    softening=config.asinh_softening,
+                    clip_percentile=config.clip_percentile,
+                )
+            except (httpx.HTTPError, ValueError) as exc:
+                logger.warning("Ingestion failed for %s: %s", spec.object_id, exc)
+                if not raw_is_reusable:
+                    raw_path.unlink(missing_ok=True)
+                failures.append((spec.object_id, str(exc)))
+                first_error = first_error or exc
+                continue
+
             record = CutoutRecord(
                 object_id=spec.object_id,
                 ra_deg=spec.ra_deg,
@@ -588,17 +636,15 @@ def ingest_catalog(
                 preprocess_version=config.preprocess_version,
             )
             records.append(record)
+            manifest_by_id[spec.object_id] = record
     finally:
         if owns_client:
             active_client.close()
+        # Persist even when interrupted, so finished downloads are never forgotten.
+        manifest_digest = persist_manifest()
 
-    manifest_digest = compute_manifest_sha256(records)
-    manifest = CatalogManifest(
-        preprocess_version=config.preprocess_version,
-        records=tuple(records),
-        manifest_sha256=manifest_digest,
-    )
-    save_manifest(manifest, manifest_path)
+    if first_error is not None and not records:
+        raise first_error
 
     return IngestSummary(
         records=records,
@@ -607,6 +653,7 @@ def ingest_catalog(
         downloaded_count=downloaded_count,
         reprocessed_count=reprocessed_count,
         cache_hit_count=cache_hit_count,
+        failures=tuple(failures),
     )
 
 

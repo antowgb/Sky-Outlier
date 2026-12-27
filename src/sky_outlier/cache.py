@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -62,7 +63,7 @@ class EmbeddingCache:
                 )
                 patches = np.ascontiguousarray(archive["patch_embeddings"], dtype=np.float32)
                 cls_vec = np.ascontiguousarray(archive["cls_embedding"], dtype=np.float32)
-        except (OSError, ValueError, KeyError, ValidationError):
+        except (OSError, EOFError, zipfile.BadZipFile, ValueError, KeyError, ValidationError):
             self.misses += 1
             return None
         stale = (

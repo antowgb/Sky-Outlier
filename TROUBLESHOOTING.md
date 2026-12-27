@@ -1,5 +1,14 @@
 # Troubleshooting
 
+## Ingestion and verification edge cases (fixed in 1.0.1)
+
+- Reusing an `object_id` with new coordinates kept the old image under the new position. The raw FITS is now reused only when the recorded request matches.
+- One HTTP 500 aborted the whole batch and left finished downloads out of the manifest. Failures are now listed in `IngestSummary.failures` and the batch goes on.
+- Ingesting a subset dropped every other record from the manifest. Records are now merged.
+- A SIMBAD or NED table with unexpected columns counted as zero matches, which could yield a false `uncatalogued`. It now counts as a failed query.
+- A truncated embedding cache entry raised `BadZipFile`. It is now a cache miss.
+- The sky view drew declination as depth, and selecting a cutout did not centre it.
+
 ## Unverified exports were shown as `uncatalogued`
 
 The exporter previously assigned `uncatalogued` when a record had no verification result. In the current DR10 bundle, only the top 20 of 50 cutouts were queried, so this mislabeled the 30 unqueried records as if their catalogue searches had succeeded with no matches.
@@ -56,10 +65,10 @@ Running the three live commands against the same `--data-dir` in order (`phase1_
 ## Real DR10 benchmark was near chance, and HITL looked useless
 
 The first real run (232 cutouts) gave patch top-1% AUROC `0.59` and **no change at all** after HITL. Two distinct causes:
-1. Real bright-star artifacts are diverse; cosine similarity between different stars' DINOv2 patches is far below `0.85`, so the single global threshold flagged only 3% of holdout artifacts. Untuned guessed per-type presets (`0.90` / `0.80`) were worse, so they were dropped. Thresholds are now calibrated **only** from labelled-normal patches in the `feedback_pool` (`calibrate_type_thresholds`), never from the holdout: 90% of holdout artifacts flagged, 1.3% of non-artifacts.
+1. Real bright-star artifacts are diverse; cosine similarity between different stars' DINOv2 patches is far below `0.85`, so the single global threshold flagged only 3% of holdout artifacts. Untuned guessed per-type presets (`0.90` / `0.80`) were worse, so they were dropped. Thresholds are now calibrated **only** from labelled-normal patches in the `feedback_pool` (`calibrate_type_thresholds`), never from the holdout: 91% of holdout artifacts flagged, 1.9% of non-artifacts.
 2. Even when flagged, the *score* barely moves. This was diagnosed afterwards: see the entry below on `match_dilation`.
 
-Strong lenses score **below** chance (AUROC `0.39`): arcs are 1-3 arcsec, a patch is 7 arcsec at 0.5 arcsec/px. This is a property of the setup, not a bug.
+Strong lenses score **below** chance (AUROC `0.39`): arcs are 1-3 arcsec, a patch is 7 arcsec at 0.5 arcsec/px. Patch size was the suspected cause, but zooming in did not help (see README, Known limits), so the cause is still unknown.
 
 ## DR10 cutout requests returned HTTP 500 outside the footprint
 

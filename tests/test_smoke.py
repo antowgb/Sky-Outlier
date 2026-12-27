@@ -15,7 +15,7 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 def test_package_metadata_and_all_pipeline_modules() -> None:
     """Verify package version and presence of all five implemented pipeline modules."""
-    assert sky_outlier.__version__ == "1.0.0"
+    assert sky_outlier.__version__ == "1.0.1"
     assert callable(index.update_index_and_score)
     assert callable(schema_check.validate_catalog)
     assert callable(ingest.ingest_catalog)

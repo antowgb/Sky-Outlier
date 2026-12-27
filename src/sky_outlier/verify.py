@@ -139,6 +139,35 @@ def _pick_column(colnames: Sequence[str], *candidates: str) -> str | None:
     return None
 
 
+def _table_matches(
+    catalog: str,
+    table: Any,  # noqa: ANN401 - astropy Table, an optional dependency
+    columns: tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]],
+    ra_deg: float,
+    dec_deg: float,
+    sexagesimal_parser: Callable[[str, str], tuple[float, float]],
+) -> list[CatalogMatch]:
+    """Convert a non-empty result table, raising when rows exist but cannot be read.
+
+    ``columns`` holds the candidate names of the identifier, type, RA and Dec columns.
+    """
+    id_col, otype_col, ra_col, dec_col = (_pick_column(table.colnames, *c) for c in columns)
+    if id_col is None or ra_col is None or dec_col is None:
+        raise CatalogQueryError(f"missing identifier or position column in {table.colnames}")
+    matches: list[CatalogMatch] = []
+    for row in table:
+        row_ra, row_dec = _parse_catalog_ra_dec(row[ra_col], row[dec_col], sexagesimal_parser)
+        matches.append(
+            CatalogMatch(
+                catalog=catalog,
+                identifier=str(row[id_col]).strip(),
+                object_type=str(row[otype_col]).strip() if otype_col is not None else "",
+                separation_arcsec=angular_separation_arcsec(ra_deg, dec_deg, row_ra, row_dec),
+            )
+        )
+    return matches
+
+
 class _SimbadLike(Protocol):
     server: str
     timeout: float
@@ -279,27 +308,20 @@ class AstroqueryCatalogClient:
                 simbad_error = f"SIMBAD query failed: {exc}"
                 simbad_table = None
 
-            if simbad_table is not None:
-                id_col = _pick_column(simbad_table.colnames, "main_id")
-                otype_col = _pick_column(simbad_table.colnames, "otype")
-                ra_col = _pick_column(simbad_table.colnames, "ra")
-                dec_col = _pick_column(simbad_table.colnames, "dec")
-                if id_col is not None and ra_col is not None and dec_col is not None:
-                    for row in simbad_table:
-                        ident = str(row[id_col])
-                        otype = str(row[otype_col]) if otype_col is not None else ""
-                        row_ra, row_dec = _parse_catalog_ra_dec(
-                            row[ra_col], row[dec_col], _parse_sexagesimal
+            if simbad_table is not None and len(simbad_table) > 0:
+                try:
+                    matches.extend(
+                        _table_matches(
+                            "SIMBAD",
+                            simbad_table,
+                            (("main_id",), ("otype",), ("ra",), ("dec",)),
+                            ra_deg,
+                            dec_deg,
+                            _parse_sexagesimal,
                         )
-                        sep = angular_separation_arcsec(ra_deg, dec_deg, row_ra, row_dec)
-                        matches.append(
-                            CatalogMatch(
-                                catalog="SIMBAD",
-                                identifier=ident.strip(),
-                                object_type=otype.strip(),
-                                separation_arcsec=sep,
-                            )
-                        )
+                    )
+                except Exception as exc:
+                    simbad_error = f"SIMBAD response unreadable: {exc!r}"
 
         # Query NED independently so SIMBAD outages do not block confirmed NED matches.
         try:
@@ -311,27 +333,20 @@ class AstroqueryCatalogClient:
                 ned_error = f"NED query failed: {exc}"
                 ned_table = None
 
-        if ned_table is not None:
-            id_col = _pick_column(ned_table.colnames, "Object Name", "prefname")
-            otype_col = _pick_column(ned_table.colnames, "Type", "Phys Type")
-            ra_col = _pick_column(ned_table.colnames, "RA")
-            dec_col = _pick_column(ned_table.colnames, "Dec", "DEC")
-            if id_col is not None and ra_col is not None and dec_col is not None:
-                for row in ned_table:
-                    ident = str(row[id_col]).strip()
-                    otype = str(row[otype_col]).strip() if otype_col is not None else ""
-                    row_ra, row_dec = _parse_catalog_ra_dec(
-                        row[ra_col], row[dec_col], _parse_sexagesimal
+        if ned_table is not None and len(ned_table) > 0:
+            try:
+                matches.extend(
+                    _table_matches(
+                        "NED",
+                        ned_table,
+                        (("Object Name", "prefname"), ("Type", "Phys Type"), ("RA",), ("Dec",)),
+                        ra_deg,
+                        dec_deg,
+                        _parse_sexagesimal,
                     )
-                    sep = angular_separation_arcsec(ra_deg, dec_deg, row_ra, row_dec)
-                    matches.append(
-                        CatalogMatch(
-                            catalog="NED",
-                            identifier=ident,
-                            object_type=otype,
-                            separation_arcsec=sep,
-                        )
-                    )
+                )
+            except Exception as exc:
+                ned_error = f"NED response unreadable: {exc!r}"
 
         return _finalize_catalog_matches(
             matches,

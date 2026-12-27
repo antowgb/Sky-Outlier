@@ -26,7 +26,7 @@ The default dataset contains **225 synthetic cutouts**, with 12 feedback example
 | `patch_top1_raw` | 0.9697 | 0.5219 | 0.7000 |
 | `patch_top1_hitl` | 1.0000 | 1.0000 | 0.7500 |
 
-These numbers measure separation in the constructed synthetic dataset only; they are not evidence of real-survey discovery performance. On the current 50-cutout live DR10 cache, only the top 20 were cross-matched: 7 were catalogued and 13 abstained (11 `crowded_field`, 2 `network_unavailable`). The other 30 have not been queried.
+These numbers measure separation in the constructed synthetic dataset only; they are not evidence of real-survey discovery performance. On the current 50-cutout live DR10 cache, only the top 20 were cross-matched: 8 were catalogued and 12 abstained (10 `crowded_field`, 2 `network_unavailable`). The other 30 have not been queried.
 
 ## Commands
 

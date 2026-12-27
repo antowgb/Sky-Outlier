@@ -264,3 +264,14 @@ def test_bundle_sha256s_survive_npz_roundtrip_and_legacy_archives(tmp_path: Path
     legacy_path = tmp_path / "legacy.npz"
     np.savez(legacy_path, **legacy_payload)
     assert load_embeddings(legacy_path).sha256s == ()
+
+
+@pytest.mark.parametrize("size", [0, 100])
+def test_embedding_cache_treats_truncated_entry_as_miss(tmp_path: Path, size: int) -> None:
+    key = EmbeddingCacheKey(backbone_name="bb", image_size_px=224, patch_size_px=14)
+    cache = EmbeddingCache(tmp_path, key)
+    digest = "a" * 64
+    path = cache.put(digest, np.ones((4, 3), np.float32), np.ones(3, np.float32))
+    path.write_bytes(path.read_bytes()[:size])
+    assert cache.get(digest) is None
+    assert cache.misses == 1

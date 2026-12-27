@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 from sky_outlier.feedback import AdjustedScore
 from sky_outlier.ingest import CutoutRecord
 from sky_outlier.verify import (
+    AstroqueryCatalogClient,
     CatalogMatch,
     CatalogQueryError,
     VerificationConfig,
@@ -321,3 +323,35 @@ def test_crowded_field_is_weighted_by_separation_and_object_type() -> None:
     # Within the raw cap the status is never crowded, whatever the weights.
     few = _classify_matches("c", rivals[:3], max_crowded_matches=3, from_cache=False)
     assert few.status == "catalogued"
+
+
+class _FakeTable(list[dict[str, object]]):
+    def __init__(self, colnames: list[str], rows: list[dict[str, object]]) -> None:
+        super().__init__(rows)
+        self.colnames = colnames
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        _FakeTable(["unexpected"], [{"unexpected": 1}]),
+        _FakeTable(["main_id", "Object Name", "ra", "dec"], [
+            {"main_id": "x", "Object Name": "x", "ra": "n/a", "dec": "n/a"}
+        ]),
+    ],
+)  # fmt: skip
+def test_unreadable_catalog_rows_are_a_failed_query_not_zero_matches(
+    monkeypatch: pytest.MonkeyPatch, table: _FakeTable
+) -> None:
+    """A response holding rows that cannot be parsed must never yield `uncatalogued`."""
+    service = MagicMock()
+    service.query_region.return_value = table
+    client = AstroqueryCatalogClient()
+    monkeypatch.setattr(
+        client, "_ensure_clients", lambda: (service, service, MagicMock(), MagicMock())
+    )
+    with pytest.raises(CatalogQueryError, match="unreadable"):
+        client.query_cone(10.0, 0.0, 5.0)
+
+    service.query_region.return_value = _FakeTable([], [])
+    assert client.query_cone(10.0, 0.0, 5.0) == []

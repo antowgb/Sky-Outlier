@@ -25,6 +25,9 @@ Each ingested cutout produces a validated `CutoutRecord`:
 
 All records are persisted atomically in `<cache_dir>/manifest.json` (`CatalogManifest`) with a deterministic `manifest_sha256` computed over the canonical JSON serialization sorted by `object_id`.
 - **Idempotency**: if an entry matches the requested `CutoutSpec` + `preprocess_version` and both `raw_path` and `cache_path` match their recorded SHA-256 digests, no HTTP request or image reprocessing is performed. If only `raw_path` is valid, preprocessing is re-run locally without re-downloading.
+- **Changed request**: a cached raw FITS is reused only if the recorded `ra_deg`, `dec_deg`, `survey`, `pixscale_arcsec` and `size_px` all match the request; otherwise it is downloaded again.
+- **Partial failure**: a cutout that cannot be downloaded or decoded is reported in `IngestSummary.failures` and the batch goes on; the error is raised only when no cutout succeeds.
+- **Manifest merge**: records outside the current batch are kept. To start from a clean manifest, use a new `cache_dir`.
 - **Bounded batch**: `max_batch_size` (default `256`, hard cap `500`) bounds every run to stay within local CPU/RAM budgets.
 - **Deterministic preprocessing (`preprocess_version = "v1"`)**: sky background median subtraction, MAD noise scaling, Lupton-style `asinh` stretch (`softening = 10.0`, `clip_percentile = 99.8`), and bicubic resize to `224x224` RGB PNG.
 
@@ -54,6 +57,10 @@ All records are persisted atomically in `<cache_dir>/manifest.json` (`CatalogMan
   - `catalogued`: at least one known counterpart found within `search_radius_arcsec` (`5.0"`).
   - `uncatalogued`: SIMBAD/NED query succeeded, zero counterparts found within the search radius, and no abstention rule triggered.
   - `abstained`: the system refuses to make a claim (see Section 4).
+
+---
+
+A catalogue response that holds rows but cannot be read (missing identifier or position column, unparsable value) counts as a failed query, not as zero matches.
 
 ---
 
@@ -128,4 +135,4 @@ Reproducible benchmark comparing **Patch top-1% (+ HITL)** against the **Global 
 Two protocols exist and must be reported separately:
 - **Synthetic** (`eval/benchmark.py`, `--mode index-scale`): constructed vectors; synthetic detection scores are not evidence of discovery performance. The phase3 `p95_ms` is an estimate (`1.15 x p50`); index-scale latency is measured per single-cutout query.
 - **Real DR10 control set** (`eval/real_dr10/`, `--mode real-dr10`): 240 real cutouts, strict `feedback_pool` / `eval_holdout` split (anomalies never in the pool), NED-based labels, bootstrap CIs. Result: patch top-1% AUROC `0.592` vs `0.525` (`[CLS]`) on lens+merger vs normals; the "measurable positive gain over `[CLS]`" target is met only within overlapping confidence intervals, and holds for mergers (`0.875`) but not strong lenses (`0.391`). HITL on real data: with calibrated per-type thresholds 91% of holdout artifacts are flagged for abstention (3% with the single `0.85` threshold). The score penalty only helps ranking once matches are grown on the patch grid (`match_dilation=4`, chosen on the pool only): AUROC with artifacts as negatives goes from `0.528` to `0.604`, while the artifact-free AUROC stays at `0.59`. The holdout has 35 artifacts, so the gain is indicative.
-- **Budgets (Ryzen 7 CPU)**: index-scale Peak RSS `1.50 GiB` for 1.55 M patch vectors (`< 2.5 GiB` met); per-cutout scoring p95 `66 ms` and DINOv2 single-cutout p95 `29 ms` (each `< 150 ms`; no end-to-end p95 was measured).
+- **Budgets (Ryzen 7 CPU)**: index-scale Peak RSS `1.50 GiB` for 1.55 M patch vectors (`< 2.5 GiB` met); per-cutout scoring p95 `66 ms` and single-view end-to-end p95 `112 ms` (each `< 150 ms`).

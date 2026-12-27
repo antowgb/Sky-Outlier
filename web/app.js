@@ -6,6 +6,11 @@ const STATUS_COLORS = {
 
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+// coords_3d has the celestial north pole on z; the viewer's vertical axis is y.
+function skyToView([x, y, z]) {
+  return [x, z, -y];
+}
+
 function makeStarfield(count) {
   const stars = [];
   let seed = 20261226;
@@ -341,11 +346,11 @@ function flyToSelected() {
   const vec =
     state.projectionMode === "embedding" && item.embedding_3d
       ? item.embedding_3d
-      : item.coords_3d;
+      : skyToView(item.coords_3d);
   const [x, y, z] = vec;
   const horiz = Math.hypot(x, z);
   if (horiz > 1e-4) {
-    state.targetCamera.yaw = Math.atan2(-x, z);
+    state.targetCamera.yaw = Math.atan2(x, z);
     state.targetCamera.pitch = Math.max(-1.2, Math.min(1.2, Math.atan2(y, horiz)));
   }
   if (prefersReducedMotion.matches) {
@@ -584,7 +589,7 @@ function renderFrame(now) {
     const maxScore = Math.max(0.05, ...state.items.map((item) => item.adjusted_score));
     const projected = [];
     for (const item of state.filtered) {
-      const sky = item.coords_3d;
+      const sky = skyToView(item.coords_3d);
       const emb = item.embedding_3d ?? sky;
       const blended = [
         sky[0] * (1 - state.blendT) + emb[0] * state.blendT,
