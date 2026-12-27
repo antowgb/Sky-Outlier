@@ -12,7 +12,7 @@ Current version: 1.1.0. Tests run offline. Downloading cutouts and querying SIMB
 
 ## What it does
 
-Global image embeddings dilute anomalies that fill less than 5% of a cutout. The engine keeps the 256 patch tokens of each cutout (`dinov2_vits14`, 224 px), indexes them with `faiss-cpu`, and scores each image by the mean of its top 1% most isolated patches against patches from other images. A small human-in-the-loop (HITL) memory bank stores a few labelled artifacts (diffraction spikes, masked borders) which lowers the score of look-alikes and marks them for abstention. It needs 10 to 20 annotations and no training.
+Global image embeddings dilute anomalies that fill less than 5% of a cutout. The engine keeps the 256 patch tokens of each cutout (`dinov2_vits14`, 224 px), indexes them with `faiss-cpu`, and scores each image by the mean of its top 1% most isolated patches against patches from other images. A small human-in-the-loop (HITL) memory bank stores a few labelled artifacts (diffraction spikes, masked borders) which lowers the score of look-alikes and marks them for abstention. It needs labelled artifacts and a few normals (the figures below use 47 cutouts), and no training.
 
 Related work, for context: Astronomaly uses handcrafted features with an isolation forest, AnomalyMatch trains a model at scale on Euclid data, and AnomalyDINO applies the same patch k-NN idea to industrial inspection. sky-outlier adapts the AnomalyDINO approach to astronomical cutouts (asinh stretch, masked pixels) and adds catalogue verification.
 
