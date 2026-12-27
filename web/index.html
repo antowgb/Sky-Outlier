@@ -115,6 +115,7 @@
                 hidden
               />
               <div class="split-divider" id="split-divider" aria-hidden="true" hidden></div>
+              <div class="peak-marker" id="peak-marker" title="Heatmap peak (5″ radius)" hidden></div>
             </div>
 
             <div class="comparer-controls" role="group" aria-label="Cutout visual layer">
@@ -159,7 +160,7 @@
 
           <dl class="telemetry-mini">
             <div>
-              <dt>RA / Dec (ICRS)</dt>
+              <dt>Centre RA / Dec</dt>
               <dd class="mono" id="detail-radec">-</dd>
             </div>
             <div>
@@ -167,6 +168,20 @@
               <dd class="mono" id="detail-score">-</dd>
             </div>
           </dl>
+
+          <p class="peak-line mono muted" id="detail-peak" hidden></p>
+
+          <div class="label-row" role="group" aria-label="Label this cutout">
+            <button type="button" class="hud-chip mono" id="label-artifact-btn" aria-pressed="false">
+              Artifact
+            </button>
+            <button type="button" class="hud-chip mono" id="label-normal-btn" aria-pressed="false">
+              Normal
+            </button>
+            <button type="button" class="hud-chip mono" id="download-feedback-btn" disabled>
+              Export
+            </button>
+          </div>
 
           <div class="target-footer">
             <div class="step-group">

@@ -444,6 +444,42 @@ button:disabled {
   pointer-events: none;
 }
 
+.peak-marker {
+  position: absolute;
+  width: 17%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--text);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--bg);
+  pointer-events: none;
+}
+
+.peak-line {
+  margin: 0;
+  font-size: 11px;
+}
+
+.label-row {
+  display: flex;
+  gap: 6px;
+}
+
+.label-row .hud-chip {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+.label-row .hud-chip.is-active {
+  background: var(--text);
+  color: var(--accent-ink);
+}
+
+.label-row .hud-chip:disabled {
+  opacity: 0.45;
+}
+
 .comparer-controls {
   display: inline-flex;
   padding: 2px;

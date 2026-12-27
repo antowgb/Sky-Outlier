@@ -4,7 +4,7 @@ sky-outlier ranks Legacy Surveys DR10 cutouts by how unusual they look, on a CPU
 Each cutout is scored patch by patch, so a small oddity is not averaged away by the rest of the image.
 The top candidates are cross-matched against SIMBAD and NED, and the tool abstains whenever the match is unreliable.
 
-Current version: 1.0.1. Tests run offline. Downloading cutouts and querying SIMBAD or NED needs network access. Inference runs locally.
+Current version: 1.1.0. Tests run offline. Downloading cutouts and querying SIMBAD or NED needs network access. Inference runs locally.
 
 ![Web viewer: 3D projection of the DINOv2 embeddings, ranked list, and the input and patch heatmap of the top cutout](docs/web-ui.webp)
 
@@ -29,6 +29,31 @@ RA/Dec list
 ```
 
 `uncatalogued` means a catalogue query succeeded and found nothing within the search radius. It does not mean a discovery. Anything unverified, crowded, masked or matched to a known artifact is exported as `abstained`, never as `uncatalogued`.
+
+## Analyse your own positions
+
+```bash
+uv sync --python 3.12 --extra ml --extra astro --extra dev
+uv run sky-outlier run examples/targets.csv
+make serve-web   # then open http://127.0.0.1:8000/web/
+```
+
+The CSV needs `object_id`, `ra_deg` and `dec_deg` columns; other columns are ignored. The command downloads the cutouts, embeds them (cached in `data/cli/`, cutouts more than 15% masked are not scored), ranks them against each other, queries SIMBAD/NED at the heatmap peak of the top 50, and writes `artifacts/web_bundle/`.
+
+In the viewer, label cutouts `Artifact` or `Normal`, press `Export` to download `feedback.json`, and run again:
+
+```bash
+uv run sky-outlier run examples/targets.csv --feedback ~/Downloads/feedback.json
+```
+
+Labelling a few normals too lets the artifact threshold be calibrated on your data; with artifacts alone, the strict default (0.85) flags little besides the labelled cutouts.
+
+A catalogue answer now describes the heatmap peak, not the object at the centre. No query is made when the peak is masked (`peak_masked`), lies within 5 arcsec of the edge (`peak_near_edge`), or holds nothing 5 sigma above the local background (`low_snr_peak`). DR10 cutouts are displayed south up, east left.
+
+Two limits of this step:
+
+- **Only compact peaks are cross-matched.** Tidal tails, bridges and other diffuse emission often stay below 5 sigma against their own surroundings, including in mergers such as NGC 0520 or NGC 2623. Those cutouts are still ranked, but no catalogue is asked about them.
+- **Diffraction spikes can pass.** A sharp, bright spike clears the 5 sigma test and can trigger a query, and even come out `uncatalogued`. Check the image and label it `Artifact` in the viewer first.
 
 ## Results on real DR10 data
 
@@ -148,4 +173,4 @@ TROUBLESHOOTING.md bugs hit during development and their fixes
 
 ## Status
 
-Version 1.0.1 covers the five phases, the persistent index, the embedding cache, weighted `crowded_field`, per-type HITL thresholds, CI validation of `catalog.json`, a browser test and the real DR10 benchmark. Still open: understanding why lenses fail, a live SIMBAD check, more independent edge and spike examples, and validation on expert-labelled data. License: MIT.
+Version 1.1.0 covers the five phases, the persistent index, the embedding cache, weighted `crowded_field`, per-type HITL thresholds, CI validation of `catalog.json`, a browser test and the real DR10 benchmark. Still open: understanding why lenses fail, a live SIMBAD check, more independent edge and spike examples, and validation on expert-labelled data. License: MIT.

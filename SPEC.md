@@ -60,6 +60,9 @@ All records are persisted atomically in `<cache_dir>/manifest.json` (`CatalogMan
 
 ---
 
+6. **Peak not worth querying (`peak_masked`, `peak_near_edge`)**: in `sky-outlier run`, more than 15% of the pixels within the search radius of the heatmap peak are masked, or that cone leaves the cutout. No query is made.
+7. **Peak without signal (`low_snr_peak`)**: in `sky-outlier run`, nothing within the search radius reaches `SNR >= 5`. The raw bands are averaged and smoothed to about 1.3 arcsec; the background and its MAD scatter come from an annulus of 1 to 2.5 search radii. This also abstains on smooth, extended light (the outskirts of a galaxy), which has little contrast against its own annulus, so the cross-match covers compact peaks only, not tidal tails, bridges or other extended structures. No query is made. Known limit: a bright diffraction spike passes this test and is caught only by the artifact memory bank (label it `Artifact`).
+
 A catalogue response that holds rows but cannot be read (missing identifier or position column, unparsable value) counts as a failed query, not as zero matches.
 
 ---
@@ -85,10 +88,10 @@ Records without a corresponding verification result are exported as `abstained` 
 - Target for `catalog.json`: `< 500 KB` (gzipped).
 - Target for WebP thumbnails: `< 15 KB` per cutout. This is not enforced by the exporter; the current 50-cutout DR10 bundle has a maximum WebP size of about `38.41 KB`.
 
-### 5.2 JSON Schema (`schema_version = "1.1.0"`; `1.0.0` still accepted by the validator)
+### 5.2 JSON Schema (`schema_version = "1.2.0"`; `1.0.0` and `1.1.0` still accepted by the validator)
 ```json
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "generated_at": "2026-12-24T20:00:00Z",
   "survey": "ls-dr10",
   "backbone": "dinov2_vits14",
@@ -106,13 +109,23 @@ Records without a corresponding verification result are exported as `abstained` 
       "coords_3d": [-0.8664, 0.4978, 0.0385],
       "embedding_3d": [0.412, -0.185, 0.629],
       "thumbnail_webp": "thumbnails/ls-dr10-001.webp",
-      "heatmap_webp": "heatmaps/ls-dr10-001.webp"
+      "heatmap_webp": "heatmaps/ls-dr10-001.webp",
+      "ra_center": 150.1191667,
+      "dec_center": 2.2058333,
+      "ra_peak": 150.1178,
+      "dec_peak": 2.2071,
+      "peak_xy": [0.59375, 0.59375],
+      "peak_snr": 12.4,
+      "feedback_label": null
     }
   ]
 }
 ```
 - `coords_3d`: unit vector `[x, y, z]` on the celestial sphere (`x = cos(dec)cos(ra)`, `y = cos(dec)sin(ra)`, `z = sin(dec)`).
 - `embedding_3d`: optional 3D PCA projection (`[-1, 1]^3`) of the cutout embeddings when an `EmbeddingBundle` is supplied, or `null`.
+- `ra_center` / `dec_center` (since `1.2.0`) repeat `ra_deg` / `dec_deg`.
+- `ra_peak` / `dec_peak` / `peak_xy` / `peak_snr`: sky position, image fraction (`x`, `y` from the top left) and signal-to-noise ratio of the highest-scoring patch after the artifact penalty, or `null`. `sky-outlier run` queries the catalogues there; `phase4_verify.py` queries the centre and exports no peak.
+- `feedback_label`: the label applied in this run, or `null`.
 - `verified` (since `1.1.0`): `true` only when a SIMBAD/NED query actually succeeded for the cutout. `status = "uncatalogued"` is valid **only** with `verified = true`; `abstained` entries are never `verified`.
 - `status = "uncatalogued"` is valid only after a successful catalogue query found no counterpart; it does not confirm a scientific discovery.
 

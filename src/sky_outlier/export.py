@@ -7,7 +7,7 @@ import importlib
 import json
 import math
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,8 +19,9 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 
 from sky_outlier.engine import EmbeddingBundle, PatchAnomalyResult
-from sky_outlier.feedback import AdjustedScore
+from sky_outlier.feedback import AdjustedScore, FeedbackLabel
 from sky_outlier.ingest import CutoutRecord
+from sky_outlier.peak import PeakPosition
 from sky_outlier.verify import AbstentionReason, VerificationResult, VerificationStatus
 
 
@@ -30,7 +31,7 @@ class ExportConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     output_dir: Path
-    schema_version: str = Field(default="1.1.0", min_length=1)
+    schema_version: str = Field(default="1.2.0", min_length=1)
     webp_quality: int = Field(default=82, ge=1, le=100)
     write_parquet: bool = False
     backbone_name: str = Field(default="dinov2_vits14", min_length=1)
@@ -66,6 +67,13 @@ class ExportItem(BaseModel):
     embedding_3d: tuple[float, float, float] | None = None
     thumbnail_webp: str
     heatmap_webp: str | None = None
+    ra_center: float | None = None
+    dec_center: float | None = None
+    ra_peak: float | None = None
+    dec_peak: float | None = None
+    peak_xy: tuple[float, float] | None = None
+    peak_snr: float | None = None
+    feedback_label: FeedbackLabel | None = None
 
 
 class ExportCatalog(BaseModel):
@@ -227,6 +235,8 @@ def export_static_bundle(
     adjusted_scores: Sequence[AdjustedScore] | None = None,
     embeddings: EmbeddingBundle | None = None,
     heatmaps_dir: Path | None = None,
+    peaks: Mapping[str, PeakPosition] | None = None,
+    feedback_labels: Mapping[str, FeedbackLabel] | None = None,
 ) -> ExportManifest:
     """Generate a frozen static JSON/WebP bundle for the local showcase."""
     if not records:
@@ -307,6 +317,7 @@ def export_static_bundle(
             hm_rel = f"heatmaps/{record.object_id}.webp"
             wrote_heatmaps = True
 
+        peak = peaks.get(record.object_id) if peaks else None
         exported_items.append(
             ExportItem(
                 object_id=record.object_id,
@@ -322,6 +333,13 @@ def export_static_bundle(
                 embedding_3d=emb_3d_by_id.get(record.object_id),
                 thumbnail_webp=f"thumbnails/{thumb_name}",
                 heatmap_webp=hm_rel,
+                ra_center=record.ra_deg,
+                dec_center=record.dec_deg,
+                ra_peak=round(peak.ra_deg, 7) if peak else None,
+                dec_peak=round(peak.dec_deg, 7) if peak else None,
+                peak_xy=(peak.x_frac, peak.y_frac) if peak else None,
+                peak_snr=round(peak.snr, 2) if peak else None,
+                feedback_label=(feedback_labels or {}).get(record.object_id),
             )
         )
 

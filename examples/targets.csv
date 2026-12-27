@@ -1,0 +1,27 @@
+# Public DR10 positions for an end-to-end check of `sky-outlier run`.
+object_id,ra_deg,dec_deg,group
+merger-arp-082,122.811250,25.193056,merger
+merger-arp-105,167.804167,28.724722,merger
+merger-arp-245,146.438773,-14.347297,merger
+merger-arp-256,4.714270,-10.375756,merger
+merger-ngc-0520,21.146600,3.791990,merger
+merger-ngc-2623,129.600322,25.754649,merger
+normal-messier-049,187.444841,8.000476,normal_galaxy
+normal-messier-058,189.431342,11.818194,normal_galaxy
+normal-messier-059,190.509397,11.646952,normal_galaxy
+normal-messier-061,185.478836,4.473786,normal_galaxy
+normal-messier-085,186.350220,18.191080,normal_galaxy
+normal-messier-089,188.915863,12.556342,normal_galaxy
+field-000,129.892289,9.002675,random_field
+field-001,186.117338,-5.770066,random_field
+field-002,164.208880,17.466997,random_field
+field-004,222.293037,-9.753662,random_field
+field-006,218.994807,15.314002,random_field
+field-007,195.454971,19.506010,random_field
+star-adhafera-off,154.184708,23.428511,bright_star
+star-algieba-off,155.004912,19.852611,bright_star
+star-algorab-off,187.477649,-16.504009,bright_star
+star-alphard-off,141.908089,-8.647489,bright_star
+edge-116,263.629756,5.122258,masked_edge
+edge-125,288.438654,-17.411121,masked_edge
+edge-138,96.995221,-20.519789,masked_edge

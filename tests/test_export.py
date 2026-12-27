@@ -149,7 +149,7 @@ def test_export_static_bundle_json_webp_and_budgets(tmp_path: Path) -> None:
     assert manifest.max_thumbnail_bytes < 15_000
 
     payload = json.loads(manifest.catalog_json_path.read_text(encoding="utf-8"))
-    assert payload["schema_version"] == "1.1.0"
+    assert payload["schema_version"] == "1.2.0"
     assert [item["object_id"] for item in payload["items"]] == ["obj-1", "obj-2"]
 
     first, second = payload["items"]

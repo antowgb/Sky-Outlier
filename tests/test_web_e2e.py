@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import http.server
+import json
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -167,4 +168,22 @@ def test_sky_view_centres_the_selected_cutout(site: str, browser: Browser) -> No
 
     page.wait_for_selector("#hover-card:not([hidden])", timeout=5000)
     assert page.locator("#hover-id").inner_text() == page.locator("#detail-id").inner_text()
+    page.close()
+
+
+def test_labels_can_be_downloaded_as_feedback_json(site: str, browser: Browser) -> None:
+    page = browser.new_page()
+    page.goto(f"{site}/web/index.html?bundle={site}/bundle/catalog.json")
+    page.wait_for_function(
+        "document.getElementById('loading-state').hidden === true", timeout=15000
+    )
+    selected = page.locator("#detail-id").inner_text()
+    assert page.locator("#download-feedback-btn").is_disabled()
+
+    page.locator("#label-artifact-btn").click()
+    with page.expect_download() as download:
+        page.locator("#download-feedback-btn").click()
+
+    saved = Path(download.value.path()).read_text(encoding="utf-8")
+    assert json.loads(saved) == [{"object_id": selected, "label": "artifact"}]
     page.close()

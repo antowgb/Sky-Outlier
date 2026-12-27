@@ -8,7 +8,7 @@ import logging
 import math
 import os
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -26,6 +26,9 @@ AbstentionReason = Literal[
     "network_unavailable",
     "crowded_field",
     "not_verified",
+    "peak_masked",
+    "peak_near_edge",
+    "low_snr_peak",
 ]
 
 
@@ -499,8 +502,14 @@ def crossmatch_top_anomalies(
     *,
     adjusted_scores: Sequence[AdjustedScore] | None = None,
     client: CatalogClient | None = None,
+    positions: Mapping[str, tuple[float, float]] | None = None,
+    skip: Mapping[str, AbstentionReason] | None = None,
 ) -> list[VerificationResult]:
-    """Query SIMBAD/NED for the top-K anomalies and apply strict abstention rules."""
+    """Query SIMBAD/NED for the top-K anomalies and apply strict abstention rules.
+
+    ``positions`` overrides the queried (RA, Dec) per object (default: the cutout centre).
+    ``skip`` names objects to abstain on, with the given reason, without any query.
+    """
     records_by_id = {record.object_id: record for record in candidates}
     scores_by_id: dict[str, AdjustedScore] = (
         {score.object_id: score for score in adjusted_scores} if adjusted_scores is not None else {}
@@ -555,8 +564,19 @@ def crossmatch_top_anomalies(
             )
             continue
 
+        if skip is not None and record.object_id in skip:
+            results.append(
+                VerificationResult(
+                    object_id=record.object_id,
+                    status="abstained",
+                    abstention_reason=skip[record.object_id],
+                )
+            )
+            continue
+
         # 3. Disk cache check before making any external network request.
-        key = _cache_key(record.ra_deg, record.dec_deg, config.search_radius_arcsec)
+        ra_deg, dec_deg = (positions or {}).get(record.object_id, (record.ra_deg, record.dec_deg))
+        key = _cache_key(ra_deg, dec_deg, config.search_radius_arcsec)
         if key in cache:
             results.append(
                 _classify_matches(
@@ -577,8 +597,8 @@ def crossmatch_top_anomalies(
 
         try:
             matches = active_client.query_cone(
-                record.ra_deg,
-                record.dec_deg,
+                ra_deg,
+                dec_deg,
                 config.search_radius_arcsec,
             )
         except CatalogQueryError as exc:

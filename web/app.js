@@ -51,6 +51,7 @@ const state = {
   hoveredId: null,
   rafId: 0,
   lastTick: 0,
+  labels: new Map(),
 };
 
 const els = {
@@ -97,6 +98,11 @@ const els = {
   detailId: document.getElementById("detail-id"),
   detailMatch: document.getElementById("detail-match"),
   detailRadec: document.getElementById("detail-radec"),
+  detailPeak: document.getElementById("detail-peak"),
+  peakMarker: document.getElementById("peak-marker"),
+  labelArtifactBtn: document.getElementById("label-artifact-btn"),
+  labelNormalBtn: document.getElementById("label-normal-btn"),
+  downloadFeedbackBtn: document.getElementById("download-feedback-btn"),
   detailScore: document.getElementById("detail-score"),
   prevItemBtn: document.getElementById("prev-item-btn"),
   nextItemBtn: document.getElementById("next-item-btn"),
@@ -223,6 +229,61 @@ function updateSplitVisual() {
   els.splitDivider.style.left = `${pct}%`;
 }
 
+// A peak was sent to SIMBAD/NED only when the outcome depends on the catalogue answer.
+function peakWasQueried(item) {
+  return (
+    item.status !== "abstained" ||
+    item.abstention_reason === "crowded_field" ||
+    item.abstention_reason === "network_unavailable"
+  );
+}
+
+function formatRadec(ra, dec) {
+  return `${ra.toFixed(4)}°, ${dec >= 0 ? "+" : ""}${dec.toFixed(4)}°`;
+}
+
+function renderPeakAndLabels(item) {
+  const hasPeak = Boolean(item?.peak_xy);
+  els.peakMarker.hidden = !hasPeak;
+  els.detailPeak.hidden = !hasPeak;
+  if (hasPeak) {
+    els.peakMarker.style.left = `${item.peak_xy[0] * 100}%`;
+    els.peakMarker.style.top = `${item.peak_xy[1] * 100}%`;
+    els.detailPeak.textContent = `Peak ${formatRadec(item.ra_peak, item.dec_peak)} · SNR ${item.peak_snr.toFixed(1)} · ${
+      peakWasQueried(item) ? "queried" : "not queried"
+    }`;
+  }
+  const label = item ? state.labels.get(item.object_id) : undefined;
+  for (const [button, value] of [
+    [els.labelArtifactBtn, "artifact"],
+    [els.labelNormalBtn, "normal"],
+  ]) {
+    button.disabled = !item;
+    button.classList.toggle("is-active", label === value);
+    button.setAttribute("aria-pressed", String(label === value));
+  }
+  els.downloadFeedbackBtn.disabled = state.labels.size === 0;
+}
+
+function toggleLabel(label) {
+  const id = state.selectedId;
+  if (!id) return;
+  if (state.labels.get(id) === label) state.labels.delete(id);
+  else state.labels.set(id, label);
+  renderInspector();
+}
+
+function downloadFeedback() {
+  const entries = [...state.labels].map(([object_id, label]) => ({ object_id, label }));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([`${JSON.stringify(entries, null, 2)}\n`], { type: "application/json" })
+  );
+  link.download = "feedback.json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 function renderInspector() {
   const selectedIdx = state.filtered.findIndex((item) => item.object_id === state.selectedId);
   const item = selectedIdx >= 0 ? state.filtered[selectedIdx] : null;
@@ -244,6 +305,7 @@ function renderInspector() {
     els.detailMatch.textContent = "No cutout selected";
     els.detailRadec.textContent = "-";
     els.detailScore.textContent = "-";
+    renderPeakAndLabels(null);
     return;
   }
 
@@ -297,6 +359,7 @@ function renderInspector() {
   const decSign = item.dec_deg >= 0 ? "+" : "";
   els.detailRadec.textContent = `${item.ra_deg.toFixed(3)}°, ${decSign}${item.dec_deg.toFixed(3)}°`;
   els.detailScore.textContent = item.adjusted_score.toFixed(4);
+  renderPeakAndLabels(item);
 }
 
 function renderDirectoryGrid() {
@@ -712,6 +775,10 @@ function wireEvents() {
     }
   });
 
+  els.labelArtifactBtn.addEventListener("click", () => toggleLabel("artifact"));
+  els.labelNormalBtn.addEventListener("click", () => toggleLabel("normal"));
+  els.downloadFeedbackBtn.addEventListener("click", downloadFeedback);
+
   els.zoomInBtn.addEventListener("click", () => {
     state.targetCamera.zoom = Math.min(3.5, state.targetCamera.zoom * 1.2);
   });
@@ -850,6 +917,9 @@ async function init() {
   try {
     await loadCatalog();
     state.items = state.catalog.items ?? [];
+    for (const item of state.items) {
+      if (item.feedback_label) state.labels.set(item.object_id, item.feedback_label);
+    }
     const hasEmbeddings = state.items.some((item) => Array.isArray(item.embedding_3d));
     els.modePcaBtn.disabled = !hasEmbeddings;
 
