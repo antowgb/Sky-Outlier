@@ -22,7 +22,7 @@ from pydantic import ValidationError
 
 from sky_outlier.export import ExportCatalog
 
-SUPPORTED_SCHEMAS = frozenset({"1.0.0", "1.1.0", "1.2.0"})
+SUPPORTED_SCHEMAS = frozenset({"1.0.0", "1.1.0", "1.2.0", "1.3.0"})
 
 
 def _reject_constant(token: str) -> float:
@@ -65,7 +65,7 @@ def validate_catalog(catalog_path: Path, *, check_files: bool = True) -> list[st
         seen.add(item.object_id)
         if not (0.0 <= item.ra_deg < 360.0 and -90.0 <= item.dec_deg <= 90.0):
             errors.append(f"{tag}: coordinates out of range")
-        if catalog.schema_version == "1.2.0":
+        if catalog.schema_version in ("1.2.0", "1.3.0"):
             if (item.ra_center, item.dec_center) != (item.ra_deg, item.dec_deg):
                 errors.append(f"{tag}: ra_center/dec_center must repeat ra_deg/dec_deg")
             if (item.ra_peak is None) != (item.dec_peak is None):
@@ -76,6 +76,11 @@ def validate_catalog(catalog_path: Path, *, check_files: bool = True) -> list[st
                 errors.append(f"{tag}: dec_peak out of range")
             if item.peak_xy is not None and not all(0.0 <= v <= 1.0 for v in item.peak_xy):
                 errors.append(f"{tag}: peak_xy outside [0, 1]")
+        if catalog.schema_version == "1.3.0":
+            if item.status == "uncatalogued" and set(item.verified_sources) != {"simbad", "ned"}:
+                errors.append(f"{tag}: uncatalogued needs both SIMBAD and NED")
+            if item.status == "catalogued" and not item.verified_sources:
+                errors.append(f"{tag}: catalogued without verified_sources")
         norm = math.sqrt(sum(c * c for c in item.coords_3d))
         if abs(norm - 1.0) > 1e-3:
             errors.append(f"{tag}: coords_3d is not a unit vector (norm={norm:.4f})")

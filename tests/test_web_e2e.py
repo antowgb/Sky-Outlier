@@ -77,13 +77,16 @@ def site(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         VerificationResult(
             object_id="alpha-known",
             status="catalogued",
+            verified_sources=("ned",),
             matches=(
                 CatalogMatch(
                     catalog="NED", identifier="NGC 0001", object_type="G", separation_arcsec=1.2
                 ),
             ),
         ),
-        VerificationResult(object_id="beta-novel", status="uncatalogued"),
+        VerificationResult(
+            object_id="beta-novel", status="uncatalogued", verified_sources=("simbad", "ned")
+        ),
     ]
     out = tmp / "bundle"
     manifest = export_static_bundle(records, verifications, ExportConfig(output_dir=out))

@@ -17,7 +17,7 @@ from sky_outlier.engine import EmbeddingBundle, EngineConfig, l2_normalize
 from sky_outlier.ingest import CutoutRecord, write_fits_primary_hdu
 from sky_outlier.peak import locate_peak
 from sky_outlier.schema_check import validate_catalog
-from sky_outlier.verify import CatalogMatch
+from sky_outlier.verify import ALL_SOURCES, ConeSearch
 
 GRID = (16, 16)
 ARCSEC = 1.0 / 3600.0
@@ -118,9 +118,9 @@ class _Catalog:
     def __init__(self) -> None:
         self.queried: list[tuple[float, float]] = []
 
-    def query_cone(self, ra_deg: float, dec_deg: float, radius_arcsec: float) -> list[CatalogMatch]:
+    def query_cone(self, ra_deg: float, dec_deg: float, radius_arcsec: float) -> ConeSearch:
         self.queried.append((ra_deg, dec_deg))
-        return []
+        return ConeSearch(verified_sources=ALL_SOURCES)
 
 
 def _transport(tmp_path: Path) -> httpx.MockTransport:

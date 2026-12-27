@@ -22,7 +22,12 @@ from sky_outlier.engine import EmbeddingBundle, PatchAnomalyResult
 from sky_outlier.feedback import AdjustedScore, FeedbackLabel
 from sky_outlier.ingest import CutoutRecord
 from sky_outlier.peak import PeakPosition
-from sky_outlier.verify import AbstentionReason, VerificationResult, VerificationStatus
+from sky_outlier.verify import (
+    AbstentionReason,
+    CatalogSource,
+    VerificationResult,
+    VerificationStatus,
+)
 
 
 class ExportConfig(BaseModel):
@@ -31,7 +36,7 @@ class ExportConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     output_dir: Path
-    schema_version: str = Field(default="1.2.0", min_length=1)
+    schema_version: str = Field(default="1.3.0", min_length=1)
     webp_quality: int = Field(default=82, ge=1, le=100)
     write_parquet: bool = False
     backbone_name: str = Field(default="dinov2_vits14", min_length=1)
@@ -74,6 +79,7 @@ class ExportItem(BaseModel):
     peak_xy: tuple[float, float] | None = None
     peak_snr: float | None = None
     feedback_label: FeedbackLabel | None = None
+    verified_sources: tuple[CatalogSource, ...] = ()
 
 
 class ExportCatalog(BaseModel):
@@ -340,6 +346,7 @@ def export_static_bundle(
                 peak_xy=(peak.x_frac, peak.y_frac) if peak else None,
                 peak_snr=round(peak.snr, 2) if peak else None,
                 feedback_label=(feedback_labels or {}).get(record.object_id),
+                verified_sources=verif.verified_sources if verif is not None else (),
             )
         )
 

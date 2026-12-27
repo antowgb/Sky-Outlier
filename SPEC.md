@@ -72,7 +72,17 @@ A catalogue response that holds rows but cannot be read (missing identifier or p
 A candidate **must** be assigned `abstained` (with an explicit `abstention_reason`) rather than `uncatalogued` if any of the following conditions holds:
 1. **Degraded image (`masked_pixels`)**: fraction of masked, zero, or `NaN` pixels exceeds `15%` (`max_masked_fraction = 0.15`).
 2. **Known optical artifact (`artifact_bank_match`)**: cosine similarity to the artifact memory bank exceeds `similarity_threshold` (`0.85`).
-3. **Network failure or timeout (`network_unavailable`)**: SIMBAD/NED query failed or timed out (a network outage must **never** produce a false `uncatalogued` label).
+3. **Catalogue coverage (`network_unavailable`, `partial_catalog_coverage`)**: a counterpart found by either catalogue is enough to classify (`catalogued` or `crowded_field`), but an absence needs both. A network outage must **never** produce a false `uncatalogued` label.
+
+| SIMBAD | NED | Counterpart found | Outcome |
+| :--- | :--- | :--- | :--- |
+| replied | replied | yes | `catalogued` or `crowded_field` |
+| replied | replied | no | `uncatalogued` |
+| one of the two replied | | yes | `catalogued` or `crowded_field`, with that one source in `verified_sources` |
+| one of the two replied | | no | `abstained`, `partial_catalog_coverage` |
+| failed | failed | none | `abstained`, `network_unavailable` |
+
+A response that cannot be read counts as a failure. Only complete answers are cached, so a missing catalogue is asked again on the next run.
 4. **Field confusion (`crowded_field`)**: more than 3 catalog counterparts within `search_radius_arcsec` **and** a weighted effective count above `crowded_weight_threshold` (default `1.5`). Each counterpart weighs `w = 1 / (1 + (sep / 3")^2) x type_weight`, with `sep` the Haversine separation and `type_weight` = `1.0` galaxy-like, `0.6` stars, `0.4` single-band survey sources (IR/radio/UV/X-ray), `0.75` unknown. The raw count gate is kept, so weighting can only remove abstentions (a host plus faint edge-of-cone sources is `catalogued`); it can never turn a failed or ambiguous query into `uncatalogued`. The score is stored in `VerificationResult.crowding_score`. The weights are heuristics, not calibrated on labelled data.
 5. **Not queried (`not_verified`)**: the candidate has no verification result, for example because it fell outside the `top_k` cap. It must remain an abstention, not an `uncatalogued` result.
 
@@ -88,10 +98,10 @@ Records without a corresponding verification result are exported as `abstained` 
 - Target for `catalog.json`: `< 500 KB` (gzipped).
 - Target for WebP thumbnails: `< 15 KB` per cutout. This is not enforced by the exporter; the current 50-cutout DR10 bundle has a maximum WebP size of about `38.41 KB`.
 
-### 5.2 JSON Schema (`schema_version = "1.2.0"`; `1.0.0` and `1.1.0` still accepted by the validator)
+### 5.2 JSON Schema (`schema_version = "1.3.0"`; `1.0.0`, `1.1.0` and `1.2.0` still accepted by the validator)
 ```json
 {
-  "schema_version": "1.2.0",
+  "schema_version": "1.3.0",
   "generated_at": "2026-12-24T20:00:00Z",
   "survey": "ls-dr10",
   "backbone": "dinov2_vits14",
@@ -116,7 +126,8 @@ Records without a corresponding verification result are exported as `abstained` 
       "dec_peak": 2.2071,
       "peak_xy": [0.59375, 0.59375],
       "peak_snr": 12.4,
-      "feedback_label": null
+      "feedback_label": null,
+      "verified_sources": ["simbad", "ned"]
     }
   ]
 }
@@ -126,11 +137,12 @@ Records without a corresponding verification result are exported as `abstained` 
 - `ra_center` / `dec_center` (since `1.2.0`) repeat `ra_deg` / `dec_deg`.
 - `ra_peak` / `dec_peak` / `peak_xy` / `peak_snr`: sky position, image fraction (`x`, `y` from the top left) and signal-to-noise ratio of the highest-scoring patch after the artifact penalty, or `null`. `sky-outlier run` queries the catalogues there; `phase4_verify.py` queries the centre and exports no peak.
 - `feedback_label`: the label applied in this run, or `null`.
-- `verified` (since `1.1.0`): `true` only when a SIMBAD/NED query actually succeeded for the cutout. `status = "uncatalogued"` is valid **only** with `verified = true`; `abstained` entries are never `verified`.
-- `status = "uncatalogued"` is valid only after a successful catalogue query found no counterpart; it does not confirm a scientific discovery.
+- `verified_sources` (since `1.3.0`): the catalogues that replied, among `simbad` and `ned`; empty when none was asked or none replied.
+- `verified` (since `1.1.0`): `true` only when the catalogue answer settled the status (`catalogued` or `uncatalogued`). `status = "uncatalogued"` is valid **only** with `verified = true`; `abstained` entries are never `verified`.
+- `status = "uncatalogued"` is valid only after both SIMBAD and NED replied and found no counterpart; it does not confirm a scientific discovery.
 
 ### 5.3 CI validation (`python -m sky_outlier.schema_check <catalog.json>`)
-Rejects `NaN` / `Infinity` literals, non-finite or out-of-range numbers, non-unit `coords_3d`, `embedding_3d` outside `[-1, 1]`, duplicate ids, `catalogued` without `top_match`, `abstained` without a reason, **any `uncatalogued` without `verified = true`**, and missing thumbnail/heatmap files. CI runs it on `web/fixtures/bundle/catalog.json` and runs a Playwright browser test against an exported bundle.
+Rejects `NaN` / `Infinity` literals, non-finite or out-of-range numbers, non-unit `coords_3d`, `embedding_3d` outside `[-1, 1]`, duplicate ids, `catalogued` without `top_match`, `abstained` without a reason, **any `uncatalogued` without `verified = true`** or, since `1.3.0`, without both sources, `catalogued` without any source, and missing thumbnail/heatmap files. CI runs it on `web/fixtures/bundle/catalog.json` and runs a Playwright browser test against an exported bundle.
 
 ---
 

@@ -14,8 +14,10 @@ from sky_outlier.feedback import (
 )
 from sky_outlier.ingest import load_manifest
 from sky_outlier.verify import (
+    ALL_SOURCES,
     CatalogMatch,
     CatalogQueryError,
+    ConeSearch,
     VerificationConfig,
     crossmatch_top_anomalies,
     save_verification_results,
@@ -33,7 +35,11 @@ class _MockSyntheticCatalogClient:
         ra_deg: float,
         dec_deg: float,
         radius_arcsec: float,
-    ) -> list[CatalogMatch]:
+    ) -> ConeSearch:
+        matches = self._matches(ra_deg, dec_deg, radius_arcsec)
+        return ConeSearch(matches=tuple(matches), verified_sources=ALL_SOURCES)
+
+    def _matches(self, ra_deg: float, dec_deg: float, radius_arcsec: float) -> list[CatalogMatch]:
         self.calls += 1
         bucket = round(ra_deg * 20.0) % 4
         if bucket == 0:

@@ -126,3 +126,14 @@ def test_committed_fixture_bundle_is_valid() -> None:
     """The CI fixture bundle under web/fixtures must always satisfy the strict schema."""
     fixture = Path(__file__).resolve().parents[1] / "web" / "fixtures" / "bundle" / "catalog.json"
     assert validate_catalog(fixture) == []
+
+
+def test_uncatalogued_needs_both_catalogues_since_1_3(tmp_path: Path) -> None:
+    """A 1.3.0 catalogue cannot claim an absence that only one catalogue checked."""
+    catalog = copy.deepcopy(_BASE)
+    catalog["schema_version"] = "1.3.0"
+    for item in catalog["items"]:
+        if item["status"] == "uncatalogued":
+            item["verified_sources"] = ["ned"]
+    errors = validate_catalog(_write(tmp_path, catalog), check_files=False)
+    assert any("needs both SIMBAD and NED" in error for error in errors)

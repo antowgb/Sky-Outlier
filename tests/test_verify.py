@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -10,9 +11,11 @@ import pytest
 from sky_outlier.feedback import AdjustedScore
 from sky_outlier.ingest import CutoutRecord
 from sky_outlier.verify import (
+    ALL_SOURCES,
     AstroqueryCatalogClient,
     CatalogMatch,
     CatalogQueryError,
+    ConeSearch,
     VerificationConfig,
     _finalize_catalog_matches,
     _init_simbad_with_failover,
@@ -53,7 +56,7 @@ def _make_record(
 class _StubCatalogClient:
     """Offline mock client keyed by object RA coordinate."""
 
-    def __init__(self, responses: dict[float, list[CatalogMatch] | Exception]) -> None:
+    def __init__(self, responses: dict[float, list[CatalogMatch] | ConeSearch | Exception]) -> None:
         self._responses = responses
         self.calls: list[float] = []
 
@@ -62,13 +65,19 @@ class _StubCatalogClient:
         ra_deg: float,
         dec_deg: float,
         radius_arcsec: float,
-    ) -> list[CatalogMatch]:
+    ) -> ConeSearch:
         del dec_deg, radius_arcsec
         self.calls.append(ra_deg)
         outcome = self._responses[ra_deg]
         if isinstance(outcome, Exception):
             raise outcome
-        return outcome
+        if isinstance(outcome, ConeSearch):
+            return outcome
+        return _full(outcome)
+
+
+def _full(matches: list[CatalogMatch]) -> ConeSearch:
+    return ConeSearch(matches=tuple(matches), verified_sources=ALL_SOURCES)
 
 
 def test_angular_separation_arcsec_handles_wrap_and_poles() -> None:
@@ -259,19 +268,20 @@ def test_simbad_mirror_failover() -> None:
 
 
 def test_finalize_catalog_matches_degrades_gracefully_on_partial_outage() -> None:
-    """Confirm NED matches survive a SIMBAD outage while empty+error still raises."""
+    """Confirm NED matches survive a SIMBAD outage while a double outage still raises."""
     ned_match = CatalogMatch(
         catalog="NED",
         identifier="SDSS-1",
         object_type="G",
         separation_arcsec=1.1,
     )
-    assert _finalize_catalog_matches([ned_match], simbad_error="SIMBAD 404", ned_error=None) == [
-        ned_match
-    ]
-    assert _finalize_catalog_matches([], simbad_error=None, ned_error=None) == []
+    partial = _finalize_catalog_matches([ned_match], simbad_error="SIMBAD 404", ned_error=None)
+    assert partial == ConeSearch(matches=(ned_match,), verified_sources=("ned",))
+    assert _finalize_catalog_matches([], simbad_error=None, ned_error=None) == _full([])
+    empty = _finalize_catalog_matches([], simbad_error="SIMBAD 404", ned_error=None)
+    assert empty.verified_sources == ("ned",) and not empty.complete
     with pytest.raises(CatalogQueryError, match="SIMBAD 404"):
-        _finalize_catalog_matches([], simbad_error="SIMBAD 404", ned_error=None)
+        _finalize_catalog_matches([], simbad_error="SIMBAD 404", ned_error="NED timeout")
 
 
 def test_pick_column_case_insensitive_for_ned_votables() -> None:
@@ -307,7 +317,7 @@ def test_crowded_field_is_weighted_by_separation_and_object_type() -> None:
         ),
     ]
     assert len(host_plus_stars) > 3
-    calm = _classify_matches("a", host_plus_stars, max_crowded_matches=3, from_cache=False)
+    calm = _classify_matches("a", _full(host_plus_stars), max_crowded_matches=3, from_cache=False)
     assert calm.status == "catalogued" and calm.crowding_score is not None
     assert calm.crowding_score == pytest.approx(crowding_score(host_plus_stars))
 
@@ -317,11 +327,11 @@ def test_crowded_field_is_weighted_by_separation_and_object_type() -> None:
         )
         for i in range(5)
     ]
-    crowded = _classify_matches("b", rivals, max_crowded_matches=3, from_cache=False)
+    crowded = _classify_matches("b", _full(rivals), max_crowded_matches=3, from_cache=False)
     assert crowded.status == "abstained" and crowded.abstention_reason == "crowded_field"
 
     # Within the raw cap the status is never crowded, whatever the weights.
-    few = _classify_matches("c", rivals[:3], max_crowded_matches=3, from_cache=False)
+    few = _classify_matches("c", _full(rivals[:3]), max_crowded_matches=3, from_cache=False)
     assert few.status == "catalogued"
 
 
@@ -354,4 +364,67 @@ def test_unreadable_catalog_rows_are_a_failed_query_not_zero_matches(
         client.query_cone(10.0, 0.0, 5.0)
 
     service.query_region.return_value = _FakeTable([], [])
-    assert client.query_cone(10.0, 0.0, 5.0) == []
+    assert client.query_cone(10.0, 0.0, 5.0) == _full([])
+
+
+_MATCH = CatalogMatch(catalog="NED", identifier="X", object_type="G", separation_arcsec=1.0)
+_RIVALS = tuple(
+    CatalogMatch(catalog="NED", identifier=f"G{i}", object_type="G", separation_arcsec=0.5)
+    for i in range(4)
+)
+
+
+@pytest.mark.parametrize(
+    ("simbad_ok", "ned_ok", "matches", "status", "reason"),
+    [
+        (True, True, (_MATCH,), "catalogued", None),
+        (True, True, _RIVALS, "abstained", "crowded_field"),
+        (True, True, (), "uncatalogued", None),
+        (True, False, (_MATCH,), "catalogued", None),
+        (True, False, _RIVALS, "abstained", "crowded_field"),
+        (True, False, (), "abstained", "partial_catalog_coverage"),
+        (False, True, (_MATCH,), "catalogued", None),
+        (False, True, (), "abstained", "partial_catalog_coverage"),
+        (False, False, (), "abstained", "network_unavailable"),
+    ],
+)
+def test_catalog_coverage_matrix(
+    simbad_ok: bool,
+    ned_ok: bool,
+    matches: tuple[CatalogMatch, ...],
+    status: str,
+    reason: str | None,
+) -> None:
+    """One catalogue can confirm a counterpart; only both can establish an absence."""
+
+    class _Client:
+        def query_cone(self, ra_deg: float, dec_deg: float, radius_arcsec: float) -> ConeSearch:
+            return _finalize_catalog_matches(
+                matches,
+                simbad_error=None if simbad_ok else "down",
+                ned_error=None if ned_ok else "down",
+            )
+
+    config = VerificationConfig(rate_limit_seconds=0.0)
+    (result,) = crossmatch_top_anomalies(
+        [_make_record("obj", ra_deg=1.0)], config, client=_Client()
+    )
+    assert (result.status, result.abstention_reason) == (status, reason)
+    expected = [name for name, ok in (("simbad", simbad_ok), ("ned", ned_ok)) if ok]
+    assert list(result.verified_sources) == expected
+
+
+def test_partial_and_legacy_empty_answers_are_queried_again(tmp_path: Path) -> None:
+    """Neither a one-catalogue answer nor a legacy empty entry settles a position."""
+    cache_path = tmp_path / "verify_cache.json"
+    records = [_make_record("partial", ra_deg=1.0), _make_record("legacy", ra_deg=2.0)]
+    config = VerificationConfig(rate_limit_seconds=0.0, cache_path=cache_path)
+    legacy_key = f"{records[1].ra_deg:.6f}_{records[1].dec_deg:.6f}_5.00"
+    cache_path.write_text(json.dumps({legacy_key: []}), encoding="utf-8")
+    partial = ConeSearch(matches=(_MATCH,), verified_sources=("ned",))
+
+    for _ in range(2):
+        client = _StubCatalogClient({1.0: partial, 2.0: CatalogQueryError("down")})
+        results = crossmatch_top_anomalies(records, config, client=client)
+        assert client.calls == [1.0, 2.0]
+        assert [r.status for r in results] == ["catalogued", "abstained"]

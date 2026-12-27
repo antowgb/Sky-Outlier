@@ -89,6 +89,7 @@ def test_export_static_bundle_json_webp_and_budgets(tmp_path: Path) -> None:
         VerificationResult(
             object_id="obj-1",
             status="catalogued",
+            verified_sources=("ned",),
             matches=(
                 CatalogMatch(
                     catalog="NED",
@@ -98,7 +99,9 @@ def test_export_static_bundle_json_webp_and_budgets(tmp_path: Path) -> None:
                 ),
             ),
         ),
-        VerificationResult(object_id="obj-2", status="uncatalogued"),
+        VerificationResult(
+            object_id="obj-2", status="uncatalogued", verified_sources=("simbad", "ned")
+        ),
     ]
     patch_results = [
         PatchAnomalyResult(
@@ -149,7 +152,7 @@ def test_export_static_bundle_json_webp_and_budgets(tmp_path: Path) -> None:
     assert manifest.max_thumbnail_bytes < 15_000
 
     payload = json.loads(manifest.catalog_json_path.read_text(encoding="utf-8"))
-    assert payload["schema_version"] == "1.2.0"
+    assert payload["schema_version"] == "1.3.0"
     assert [item["object_id"] for item in payload["items"]] == ["obj-1", "obj-2"]
 
     first, second = payload["items"]
@@ -207,7 +210,11 @@ def test_export_writes_parquet_when_enabled(tmp_path: Path) -> None:
     record = _make_record("obj-pq", 12.0, -5.0, png)
     manifest = export_static_bundle(
         [record],
-        [VerificationResult(object_id="obj-pq", status="uncatalogued")],
+        [
+            VerificationResult(
+                object_id="obj-pq", status="uncatalogued", verified_sources=("simbad", "ned")
+            )
+        ],
         ExportConfig(output_dir=tmp_path / "out", write_parquet=True),
     )
     assert manifest.parquet_path is not None

@@ -24,12 +24,17 @@ AbstentionReason = Literal[
     "masked_pixels",
     "artifact_bank_match",
     "network_unavailable",
+    "partial_catalog_coverage",
     "crowded_field",
     "not_verified",
     "peak_masked",
     "peak_near_edge",
     "low_snr_peak",
 ]
+
+
+CatalogSource = Literal["simbad", "ned"]
+ALL_SOURCES: tuple[CatalogSource, ...] = ("simbad", "ned")
 
 
 class CatalogQueryError(RuntimeError):
@@ -45,6 +50,20 @@ class CatalogMatch(BaseModel):
     identifier: str = Field(min_length=1)
     object_type: str = ""
     separation_arcsec: float = Field(ge=0.0)
+
+
+class ConeSearch(BaseModel):
+    """Answer of one cone search: the counterparts and the catalogues that replied."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    matches: tuple[CatalogMatch, ...] = ()
+    verified_sources: tuple[CatalogSource, ...]
+
+    @property
+    def complete(self) -> bool:
+        """True when both SIMBAD and NED replied."""
+        return set(self.verified_sources) == set(ALL_SOURCES)
 
 
 class VerificationConfig(BaseModel):
@@ -75,6 +94,7 @@ class VerificationResult(BaseModel):
     abstention_reason: AbstentionReason | None = None
     from_cache: bool = False
     crowding_score: float | None = None
+    verified_sources: tuple[CatalogSource, ...] = ()
 
 
 class CatalogClient(Protocol):
@@ -85,7 +105,7 @@ class CatalogClient(Protocol):
         ra_deg: float,
         dec_deg: float,
         radius_arcsec: float,
-    ) -> list[CatalogMatch]:
+    ) -> ConeSearch:
         """Query external catalogs around (ra_deg, dec_deg) within radius_arcsec."""
         ...
 
@@ -211,21 +231,26 @@ def _finalize_catalog_matches(
     *,
     simbad_error: str | None,
     ned_error: str | None,
-) -> list[CatalogMatch]:
-    """Deduplicate matches and only raise network error when zero matches are confirmed."""
+) -> ConeSearch:
+    """Deduplicate matches and record which catalogues replied; raise when neither did."""
     deduped: dict[tuple[str, str], CatalogMatch] = {}
     for match in matches:
         key = (match.catalog, match.identifier)
         if key not in deduped or match.separation_arcsec < deduped[key].separation_arcsec:
             deduped[key] = match
 
-    if deduped:
-        return sorted(deduped.values(), key=lambda item: item.separation_arcsec)
+    if not deduped and simbad_error is not None and ned_error is not None:
+        raise CatalogQueryError(f"{simbad_error}; {ned_error}")
 
-    errors = [err for err in (simbad_error, ned_error) if err is not None]
-    if errors:
-        raise CatalogQueryError("; ".join(errors))
-    return []
+    sources: list[CatalogSource] = []
+    if simbad_error is None:
+        sources.append("simbad")
+    if ned_error is None:
+        sources.append("ned")
+    return ConeSearch(
+        matches=tuple(sorted(deduped.values(), key=lambda item: item.separation_arcsec)),
+        verified_sources=tuple(sources),
+    )
 
 
 class AstroqueryCatalogClient:
@@ -281,7 +306,7 @@ class AstroqueryCatalogClient:
         ra_deg: float,
         dec_deg: float,
         radius_arcsec: float,
-    ) -> list[CatalogMatch]:
+    ) -> ConeSearch:
         """Query SIMBAD and NED around (ra_deg, dec_deg) and return sorted matches."""
         simbad, ned, coords_mod, units_mod = self._ensure_clients()
         sky_coord = coords_mod.SkyCoord(
@@ -376,22 +401,33 @@ def _cache_key(ra_deg: float, dec_deg: float, radius_arcsec: float) -> str:
     return f"{ra_deg:.6f}_{dec_deg:.6f}_{radius_arcsec:.2f}"
 
 
-def load_verification_cache(cache_path: Path | None) -> dict[str, list[CatalogMatch]]:
-    """Load cached cone-search matches from disk, returning empty dict if absent."""
+def load_verification_cache(cache_path: Path | None) -> dict[str, ConeSearch]:
+    """Load cached cone searches from disk, returning empty dict if absent.
+
+    Entries written before coverage was recorded are bare match lists. Their sources are
+    taken from the matches; an empty one is dropped, so that it is queried again.
+    """
     if cache_path is None or not cache_path.exists():
         return {}
-    raw: dict[str, list[dict[str, Any]]] = json.loads(cache_path.read_text(encoding="utf-8"))
-    return {
-        key: [CatalogMatch.model_validate(item) for item in items] for key, items in raw.items()
-    }
+    raw: dict[str, Any] = json.loads(cache_path.read_text(encoding="utf-8"))
+    cache: dict[str, ConeSearch] = {}
+    for key, value in raw.items():
+        if isinstance(value, dict):
+            cache[key] = ConeSearch.model_validate(value)
+            continue
+        matches = tuple(CatalogMatch.model_validate(item) for item in value)
+        if matches:
+            seen = {match.catalog.lower() for match in matches}
+            cache[key] = ConeSearch(
+                matches=matches,
+                verified_sources=tuple(src for src in ALL_SOURCES if src in seen),
+            )
+    return cache
 
 
-def save_verification_cache(cache: dict[str, list[CatalogMatch]], cache_path: Path) -> Path:
+def save_verification_cache(cache: dict[str, ConeSearch], cache_path: Path) -> Path:
     """Persist cone-search cache atomically as formatted JSON."""
-    payload = {
-        key: [item.model_dump(mode="json") for item in items]
-        for key, items in sorted(cache.items())
-    }
+    payload = {key: item.model_dump(mode="json") for key, item in sorted(cache.items())}
     return _atomic_write_text(cache_path, json.dumps(payload, indent=2) + "\n")
 
 
@@ -457,15 +493,24 @@ def crowding_score(matches: Sequence[CatalogMatch], scale_arcsec: float = 3.0) -
 
 def _classify_matches(
     object_id: str,
-    matches: Sequence[CatalogMatch],
+    search: ConeSearch,
     *,
     max_crowded_matches: int,
     from_cache: bool,
     crowded_weight_threshold: float = 1.5,
     separation_scale_arcsec: float = 3.0,
 ) -> VerificationResult:
-    """Classify sorted cone-search matches into catalogued, uncatalogued, or crowded_field."""
-    ordered = tuple(sorted(matches, key=lambda item: item.separation_arcsec))
+    """Apply the coverage matrix: a match counts from one source, an absence needs both."""
+    ordered = tuple(sorted(search.matches, key=lambda item: item.separation_arcsec))
+    sources = search.verified_sources
+    if not ordered and not search.complete:
+        return VerificationResult(
+            object_id=object_id,
+            status="abstained",
+            abstention_reason="partial_catalog_coverage" if sources else "network_unavailable",
+            from_cache=from_cache,
+            verified_sources=sources,
+        )
     if not ordered:
         return VerificationResult(
             object_id=object_id,
@@ -473,6 +518,7 @@ def _classify_matches(
             matches=(),
             abstention_reason=None,
             from_cache=from_cache,
+            verified_sources=sources,
         )
     score = crowding_score(ordered, separation_scale_arcsec)
     # Crowded only when BOTH the raw count exceeds the cap and the weighted (angular x type)
@@ -485,6 +531,7 @@ def _classify_matches(
             abstention_reason="crowded_field",
             from_cache=from_cache,
             crowding_score=score,
+            verified_sources=sources,
         )
     return VerificationResult(
         object_id=object_id,
@@ -493,6 +540,7 @@ def _classify_matches(
         abstention_reason=None,
         from_cache=from_cache,
         crowding_score=score,
+        verified_sources=sources,
     )
 
 
@@ -596,7 +644,7 @@ def crossmatch_top_anomalies(
         network_calls += 1
 
         try:
-            matches = active_client.query_cone(
+            search = active_client.query_cone(
                 ra_deg,
                 dec_deg,
                 config.search_radius_arcsec,
@@ -612,12 +660,14 @@ def crossmatch_top_anomalies(
             )
             continue
 
-        cache[key] = list(matches)
-        cache_dirty = True
+        # Partial answers are not cached, so the missing catalogue is asked again next run.
+        if search.complete:
+            cache[key] = search
+            cache_dirty = True
         results.append(
             _classify_matches(
                 record.object_id,
-                matches,
+                search,
                 max_crowded_matches=config.max_crowded_matches,
                 from_cache=False,
                 crowded_weight_threshold=config.crowded_weight_threshold,

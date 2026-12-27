@@ -46,6 +46,7 @@ def main() -> None:
             VerificationResult(
                 object_id="fixture-001",
                 status="catalogued",
+                verified_sources=("ned",),
                 matches=(
                     CatalogMatch(
                         catalog="NED",
@@ -55,7 +56,9 @@ def main() -> None:
                     ),
                 ),
             ),
-            VerificationResult(object_id="fixture-002", status="uncatalogued"),
+            VerificationResult(
+                object_id="fixture-002", status="uncatalogued", verified_sources=("simbad", "ned")
+            ),
         ]
         if OUT_DIR.exists():
             shutil.rmtree(OUT_DIR)

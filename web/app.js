@@ -234,7 +234,8 @@ function peakWasQueried(item) {
   return (
     item.status !== "abstained" ||
     item.abstention_reason === "crowded_field" ||
-    item.abstention_reason === "network_unavailable"
+    item.abstention_reason === "network_unavailable" ||
+    item.abstention_reason === "partial_catalog_coverage"
   );
 }
 
