@@ -105,6 +105,17 @@ On the live DR10 cache of 50 cutouts, the top 20 were cross-matched with the cur
 - With 58 positives, AUROC differences below about 0.05 to 0.08 are within noise. Labels are catalogue-level.
 - This is a control set, not a survey. Nothing here supports a discovery claim, and every candidate needs an expert look.
 
+## Resource Ceilings & Scaling Roadmap
+
+I built this to run on my own computer: CPU only, a frozen model, no training and no paid service. With more resources I would take it further, although I have not measured how much that would improve the results.
+
+- **Today:** up to 500 targets per run, one view at 0.262 arcsec per pixel, and by default only the top 50 checked against SIMBAD and NED.
+- **With a GPU:** try other or adapted backbones, larger batches and more scales.
+- **With more data and storage:** check more candidates against more catalogues, index a whole survey and keep the labels from one run to the next.
+- **As a real service:** recalibrate over time, raise an alert when results drift and plug it into an existing pipeline.
+
+More detail, and what I still need to measure, in [`docs/scaling.md`](./docs/scaling.md).
+
 ## Install and run
 
 Requires `uv` and Python 3.12 or 3.13. `pyproject.toml` points to the PyTorch CPU index, so no CUDA wheels are downloaded.
@@ -162,7 +173,7 @@ make serve-web
 
 ```text
 src/sky_outlier/   ingest, engine, index, cache, feedback, verify, export, schema_check
-docs/              README screenshot
+docs/              README screenshot, scaling roadmap
 eval/              synthetic benchmark, index-scale benchmark, real_dr10/ control set
 scripts/           demo and phase runners
 tests/             offline tests, fixtures, Playwright smoke test
