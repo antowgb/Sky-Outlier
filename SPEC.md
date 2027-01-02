@@ -60,13 +60,6 @@ All records are persisted atomically in `<cache_dir>/manifest.json` (`CatalogMan
 
 ---
 
-6. **Peak not worth querying (`peak_masked`, `peak_near_edge`)**: in `sky-outlier run`, more than 15% of the pixels within the search radius of the heatmap peak are masked, or that cone leaves the cutout. No query is made.
-7. **Peak without signal (`low_snr_peak`)**: in `sky-outlier run`, nothing within the search radius reaches `SNR >= 5`. The raw bands are averaged and smoothed to about 1.3 arcsec; the background and its MAD scatter come from an annulus of 1 to 2.5 search radii. This also abstains on smooth, extended light (the outskirts of a galaxy), which has little contrast against its own annulus, so the cross-match covers compact peaks only, not tidal tails, bridges or other extended structures. No query is made. Known limit: a bright diffraction spike passes this test and is caught only by the artifact memory bank (label it `Artifact`).
-
-A catalogue response that holds rows but cannot be read (missing identifier or position column, unparsable value) counts as a failed query, not as zero matches.
-
----
-
 ## 4. Abstention Rules (Mandatory)
 
 A candidate **must** be assigned `abstained` (with an explicit `abstention_reason`) rather than `uncatalogued` if any of the following conditions holds:
@@ -82,9 +75,11 @@ A candidate **must** be assigned `abstained` (with an explicit `abstention_reaso
 | one of the two replied | | no | `abstained`, `partial_catalog_coverage` |
 | failed | failed | none | `abstained`, `network_unavailable` |
 
-A response that cannot be read counts as a failure. Only complete answers are cached, so a missing catalogue is asked again on the next run.
+A response that cannot be read (missing identifier or position column, unparsable value) counts as a failure. Only complete answers are cached, so a missing catalogue is asked again on the next run.
 4. **Field confusion (`crowded_field`)**: more than 3 catalog counterparts within `search_radius_arcsec` **and** a weighted effective count above `crowded_weight_threshold` (default `1.5`). Each counterpart weighs `w = 1 / (1 + (sep / 3")^2) x type_weight`, with `sep` the Haversine separation and `type_weight` = `1.0` galaxy-like, `0.6` stars, `0.4` single-band survey sources (IR/radio/UV/X-ray), `0.75` unknown. The raw count gate is kept, so weighting can only remove abstentions (a host plus faint edge-of-cone sources is `catalogued`); it can never turn a failed or ambiguous query into `uncatalogued`. The score is stored in `VerificationResult.crowding_score`. The weights are heuristics, not calibrated on labelled data.
 5. **Not queried (`not_verified`)**: the candidate has no verification result, for example because it fell outside the `top_k` cap. It must remain an abstention, not an `uncatalogued` result.
+6. **Peak not worth querying (`peak_masked`, `peak_near_edge`)**: in `sky-outlier run`, more than 15% of the pixels within the search radius of the heatmap peak are masked, or that cone leaves the cutout. No query is made.
+7. **Peak without signal (`low_snr_peak`)**: in `sky-outlier run`, nothing within the search radius reaches `SNR >= 5`. The raw bands are averaged and smoothed to about 1.3 arcsec; the background and its MAD scatter come from an annulus of 1 to 2.5 search radii. This also abstains on smooth, extended light (the outskirts of a galaxy), which has little contrast against its own annulus, so the cross-match covers compact peaks only, not tidal tails, bridges or other extended structures. No query is made. Known limit: a bright diffraction spike passes this test and is caught only by the artifact memory bank (label it `Artifact`).
 
 ---
 
@@ -159,5 +154,5 @@ Reproducible benchmark comparing **Patch top-1% (+ HITL)** against the **Global 
 
 Two protocols exist and must be reported separately:
 - **Synthetic** (`eval/benchmark.py`, `--mode index-scale`): constructed vectors; synthetic detection scores are not evidence of discovery performance. The phase3 `p95_ms` is an estimate (`1.15 x p50`); index-scale latency is measured per single-cutout query.
-- **Real DR10 control set** (`eval/real_dr10/`, `--mode real-dr10`): 240 real cutouts, strict `feedback_pool` / `eval_holdout` split (anomalies never in the pool), NED-based labels, bootstrap CIs. Result: patch top-1% AUROC `0.592` vs `0.525` (`[CLS]`) on lens+merger vs normals; the "measurable positive gain over `[CLS]`" target is met only within overlapping confidence intervals, and holds for mergers (`0.875`) but not strong lenses (`0.391`). HITL on real data: with calibrated per-type thresholds 91% of holdout artifacts are flagged for abstention (3% with the single `0.85` threshold). The score penalty only helps ranking once matches are grown on the patch grid (`match_dilation=4`, chosen on the pool only): AUROC with artifacts as negatives goes from `0.528` to `0.604`, while the artifact-free AUROC stays at `0.59`. The holdout has 35 artifacts, so the gain is indicative.
-- **Budgets (Ryzen 7 CPU)**: index-scale Peak RSS `1.50 GiB` for 1.55 M patch vectors (`< 2.5 GiB` met); per-cutout scoring p95 `66 ms` and single-view end-to-end p95 `112 ms` (each `< 150 ms`).
+- **Real DR10 control set** (`eval/real_dr10/`, `--mode real-dr10`): 240 real cutouts, strict `feedback_pool` / `eval_holdout` split (anomalies never in the pool), NED-based labels, bootstrap CIs. At the default `run` scale (`0.262 arcsec/px`, `results.json`): patch top-1% AUROC `0.568` vs `0.525` (`[CLS]`) on lens+merger vs normals with overlapping 95% CIs (mergers `0.884`, strong lenses `0.344`); calibrated HITL flags 11% of holdout artifacts (`0%` non-artifacts) with no ranking change (`0.493` before and after). At the wider `0.5 arcsec/px` scale (`results_0p5.json`): patch top-1% AUROC `0.592`, 93% of holdout artifacts flagged with calibrated per-type thresholds, and AUROC with artifacts as negatives `0.521` -> `0.600` (`match_dilation=4`, chosen on the pool only).
+- **Budgets (Ryzen 7 CPU)**: Peak RSS `0.97 GiB` on the real corpus and `1.50 GiB` for 1.55 M synthetic patch vectors (`< 2.5 GiB` met); per-cutout scoring p95 `66 ms` and single-view end-to-end p95 `135 ms` (each `< 150 ms`).

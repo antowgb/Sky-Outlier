@@ -14,6 +14,9 @@ from PIL import Image
 from sky_outlier.engine import EmbeddingBundle, PatchAnomalyResult, l2_normalize
 from sky_outlier.export import (
     ExportConfig,
+    ExportItem,
+    ExportTopMatch,
+    _parquet_rows,
     export_static_bundle,
     project_embeddings_pca_3d,
     sky_to_unit_xyz,
@@ -219,3 +222,85 @@ def test_export_writes_parquet_when_enabled(tmp_path: Path) -> None:
     )
     assert manifest.parquet_path is not None
     assert manifest.parquet_path.exists()
+
+
+def test_parquet_rows_include_schema_1_3_fields() -> None:
+    """Include schema 1.2.0 and 1.3.0 fields in flattened Parquet rows."""
+    full_item = ExportItem(
+        object_id="obj-full",
+        ra_deg=150.1,
+        dec_deg=2.2,
+        raw_score=0.82,
+        adjusted_score=0.41,
+        status="catalogued",
+        verified=True,
+        top_match=ExportTopMatch(
+            catalog="NED",
+            identifier="COSMOS-1",
+            object_type="G",
+            separation_arcsec=0.75,
+        ),
+        coords_3d=sky_to_unit_xyz(150.1, 2.2),
+        embedding_3d=(0.1, -0.2, 0.3),
+        thumbnail_webp="thumbnails/obj-full.webp",
+        heatmap_webp="heatmaps/obj-full.webp",
+        ra_center=150.1,
+        dec_center=2.2,
+        ra_peak=150.105,
+        dec_peak=2.203,
+        peak_xy=(0.25, 0.75),
+        peak_snr=8.5,
+        feedback_label="artifact",
+        verified_sources=("simbad", "ned"),
+    )
+    minimal_item = ExportItem(
+        object_id="obj-min",
+        ra_deg=10.0,
+        dec_deg=-5.0,
+        raw_score=0.1,
+        adjusted_score=0.1,
+        status="abstained",
+        abstention_reason="not_verified",
+        verified=False,
+        coords_3d=sky_to_unit_xyz(10.0, -5.0),
+        thumbnail_webp="thumbnails/obj-min.webp",
+    )
+
+    full_row, minimal_row = _parquet_rows([full_item, minimal_item])
+    assert full_row["top_match_object_type"] == "G"
+    assert full_row["ra_center"] == 150.1
+    assert full_row["dec_center"] == 2.2
+    assert full_row["ra_peak"] == 150.105
+    assert full_row["dec_peak"] == 2.203
+    assert full_row["peak_x"] == 0.25
+    assert full_row["peak_y"] == 0.75
+    assert full_row["peak_snr"] == 8.5
+    assert full_row["feedback_label"] == "artifact"
+    assert full_row["verified_sources"] == ["simbad", "ned"]
+
+    assert minimal_row["top_match_object_type"] is None
+    assert minimal_row["ra_peak"] is None
+    assert minimal_row["dec_peak"] is None
+    assert minimal_row["peak_x"] is None
+    assert minimal_row["peak_y"] is None
+    assert minimal_row["peak_snr"] is None
+    assert minimal_row["feedback_label"] is None
+    assert minimal_row["verified_sources"] == []
+
+
+def test_export_respects_configured_max_masked_fraction(tmp_path: Path) -> None:
+    """Use ExportConfig.max_masked_fraction when classifying unverified masked cutouts."""
+    png = _write_png(tmp_path / "masked.png", (30, 40, 50))
+    record = _make_record("masked-custom", 10.0, 10.0, png).model_copy(
+        update={"masked_fraction": 0.12}
+    )
+
+    manifest = export_static_bundle(
+        [record],
+        [],
+        ExportConfig(output_dir=tmp_path / "out", max_masked_fraction=0.10),
+    )
+
+    item = json.loads(manifest.catalog_json_path.read_text(encoding="utf-8"))["items"][0]
+    assert item["status"] == "abstained"
+    assert item["abstention_reason"] == "masked_pixels"

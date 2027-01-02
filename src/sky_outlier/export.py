@@ -41,6 +41,7 @@ class ExportConfig(BaseModel):
     write_parquet: bool = False
     backbone_name: str = Field(default="dinov2_vits14", min_length=1)
     survey: str = Field(default="ls-dr10", min_length=1)
+    max_masked_fraction: float = Field(default=0.15, ge=0.0, le=1.0)
 
 
 class ExportTopMatch(BaseModel):
@@ -181,17 +182,8 @@ def _atomic_write_text(path: Path, text: str) -> Path:
     return path
 
 
-def _write_parquet(items: Sequence[ExportItem], output_path: Path) -> Path:
-    """Write exported items as a typed Parquet table using pyarrow (lazy import)."""
-    try:
-        pa = importlib.import_module("pyarrow")
-        pq = importlib.import_module("pyarrow.parquet")
-    except ImportError as exc:
-        raise ImportError(
-            "pyarrow is required when write_parquet=True. "
-            "Install export extras with: uv sync --python 3.12 --extra export --extra dev"
-        ) from exc
-
+def _parquet_rows(items: Sequence[ExportItem]) -> list[dict[str, Any]]:
+    """Flatten ExportItem records into typed Parquet-ready row dictionaries."""
     rows: list[dict[str, Any]] = []
     for item in items:
         rows.append(
@@ -206,6 +198,7 @@ def _write_parquet(items: Sequence[ExportItem], output_path: Path) -> Path:
                 "verified": item.verified,
                 "top_match_catalog": item.top_match.catalog if item.top_match else None,
                 "top_match_identifier": item.top_match.identifier if item.top_match else None,
+                "top_match_object_type": item.top_match.object_type if item.top_match else None,
                 "top_match_separation_arcsec": (
                     item.top_match.separation_arcsec if item.top_match else None
                 ),
@@ -217,10 +210,32 @@ def _write_parquet(items: Sequence[ExportItem], output_path: Path) -> Path:
                 "emb_z": item.embedding_3d[2] if item.embedding_3d else None,
                 "thumbnail_webp": item.thumbnail_webp,
                 "heatmap_webp": item.heatmap_webp,
+                "ra_center": item.ra_center,
+                "dec_center": item.dec_center,
+                "ra_peak": item.ra_peak,
+                "dec_peak": item.dec_peak,
+                "peak_x": item.peak_xy[0] if item.peak_xy else None,
+                "peak_y": item.peak_xy[1] if item.peak_xy else None,
+                "peak_snr": item.peak_snr,
+                "feedback_label": item.feedback_label,
+                "verified_sources": list(item.verified_sources),
             }
         )
+    return rows
 
-    table = pa.Table.from_pylist(rows)
+
+def _write_parquet(items: Sequence[ExportItem], output_path: Path) -> Path:
+    """Write exported items as a typed Parquet table using pyarrow (lazy import)."""
+    try:
+        pa = importlib.import_module("pyarrow")
+        pq = importlib.import_module("pyarrow.parquet")
+    except ImportError as exc:
+        raise ImportError(
+            "pyarrow is required when write_parquet=True. "
+            "Install export extras with: uv sync --python 3.12 --extra export --extra dev"
+        ) from exc
+
+    table = pa.Table.from_pylist(_parquet_rows(items))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = output_path.with_name(f".{output_path.name}.tmp.{os.getpid()}.parquet")
     try:
@@ -300,7 +315,11 @@ def export_static_bundle(
             )
         else:
             status = "abstained"
-            abstention_reason = "masked_pixels" if record.masked_fraction > 0.15 else "not_verified"
+            abstention_reason = (
+                "masked_pixels"
+                if record.masked_fraction > config.max_masked_fraction
+                else "not_verified"
+            )
             top_match = None
 
         thumb_name = f"{record.object_id}.webp"
